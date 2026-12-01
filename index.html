@@ -250,6 +250,8 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
       <option value="2">USD Billete</option><option value="3">Ajustado x inflación (AXI)</option></select></div>
     <div class="ctl"><label for="from">Desde</label><select id="from"></select></div>
     <div class="ctl"><label for="to">Hasta</label><select id="to"></select></div>
+    <div class="ctl"><label for="desMode">Desarrollos propios</label><select id="desMode">
+      <option value="con">Incluidos (contable)</option><option value="sin">Excluidos (aprox.)</option></select></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="aplicarUltimoAnio('from','to',DATA.meses,recompute)">Último año</button></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" id="tablaCsv">Descargar Excel</button></div>
   </div>
@@ -559,6 +561,31 @@ function disp(g,ym,cur){const v=g.serie[ym];const raw=v?+v[cur]:0;return -raw;} 
 function sumSerie(pg,meses,secs){const o={};meses.forEach(m=>o[m]=pg.filter(x=>secs.includes(x.sec)).reduce((s,x)=>s+x.serie[m],0));return o;}
 function sumaSerie(...series){const meses=Object.keys(series[0]),o={};meses.forEach(m=>o[m]=series.reduce((s,se)=>s+se[m],0));return o;}
 function totalSerie(s){return Object.values(s).reduce((a,b)=>a+b,0);}
+/* ===== Vista "sin desarrollos propios" (2026-12, pedido de Pablo) =====
+   Desarrollos propios = proyectos que 4housing construye para vender mas adelante (no obras para
+   clientes). Contablemente estan imputados de formas distintas (CMV, Estructura, Inversiones), asi que
+   esta vista los saca del resultado para ver solo el negocio habitual.
+   APROXIMADO (decision de Pablo, para tenerla ya): el ajuste sale de los totales por proyecto de Control
+   Proyectos (filas "03 - INSTRUCTIVO DE FABRICACION" del crudo, todas las categorias: costos Y ventas),
+   no del grupo del EERR de cada movimiento -- esa relacion no se guarda. Por eso el ajuste es una sola
+   linea: no corrige Margen bruto ni Resultado operativo por separado, y si parte de un desarrollo ya
+   estaba en M) INVERSIONES (o en P/Q, que no entran al resultado), el "Resultado neto sin inversiones ni
+   desarrollos" lo descuenta de mas. El "Resultado neto + inversiones, sin desarrollos" es exacto salvo P/Q.
+   Por defecto la vista esta en "Incluidos": no cambia nada de lo que ya se mostraba. */
+const DESARROLLOS_PROPIOS=["PL0030","PL0052","PL0058","PL0063","PL0072","PL0075","PL0092","PL0105","PL0123"];
+function desarrollosExcluidos(){const el=document.getElementById("desMode");return !!el&&el.value==="sin";}
+function nombreDesarrollo(cod){const pr=PROY_CTRL.proyectos[cod];return (pr&&pr.desc)||cod;}
+// Serie (por mes, en la moneda elegida) que hay que SUMAR al resultado para sacar los desarrollos:
+// los valores de Control Proyectos vienen con el signo de Tango (costo +, venta -) y el EERR muestra
+// -Tango (ver disp()), asi que quitar un movimiento del resultado = sumarle su valor de Tango.
+function ajusteDesarrollosSerie(meses,cur){
+  const o={}; meses.forEach(m=>o[m]=0);
+  DESARROLLOS_PROPIOS.forEach(cod=>{
+    const pr=PROY_CTRL.proyectos[cod]; if(!pr||!pr.cats) return;
+    Object.values(pr.cats).forEach(serie=>meses.forEach(m=>{const v=serie&&serie[m]; if(v) o[m]+=(+v[cur]||0);}));
+  });
+  return o;
+}
 function recompute(){
   const cur=+document.getElementById("cur").value, meses=rangoMeses();
   const pg=DATA.grupos.map(g=>{let tot=0;const s={};meses.forEach(m=>{const d=disp(g,m,cur);s[m]=d;tot+=d;});return{grupo:g.grupo,movim:g.movim,sec:seccion(g.grupo),letra:LETRA(g.grupo),tot,serie:s};});
@@ -574,15 +601,24 @@ function recompute(){
   const invS=sumSerie(pg,meses,["INVERSIONES"]);
   const resNetoS=sumaSerie(resNetoSinInvS,invS);
   const bloques={margen:margenS,resOp:resOpS,otros:otrosS,resNetoSinInv:resNetoSinInvS,inversiones:invS,resNeto:resNetoS};
+  const sinDes=desarrollosExcluidos();
+  if(sinDes){
+    const aj=ajusteDesarrollosSerie(meses,cur);
+    bloques.ajDes=aj; bloques.resNetoSinInvSinDes=sumaSerie(resNetoSinInvS,aj); bloques.resNetoSinDes=sumaSerie(resNetoS,aj);
+  }
   const margen=totalSerie(margenS),resOp=totalSerie(resOpS),otros=totalSerie(otrosS),resNeto=totalSerie(resNetoS);
-  document.getElementById("kpis").innerHTML=[
+  const kpiCards=[
     ["Ventas",ventasBruto,"A) VENTA, bruto"],["Margen bruto",margen,"ventas − CMV de venta (A)"],
     ["Resultado operativo",resOp,"estructura (alquileres, sueldos, impuestos)"],["Resultado neto",resNeto,"incl. otros resultados (G,I,J) e inversiones (M), excl. P y Q"]
-  ].map(c=>`<div class="kpi"><div class="k-lbl">${c[0]}</div><div class="k-val" style="color:${c[1]>=0?"var(--income)":"var(--cost)"}">${monedaDe("cur").simb} ${fmtM(c[1])}</div><div class="k-sub">${c[2]} · en ${monedaDe("cur").nombre}</div></div>`).join("");
+  ];
+  if(sinDes) kpiCards.push(["Resultado neto sin desarrollos",totalSerie(bloques.resNetoSinInvSinDes),"sin inversiones ni desarrollos propios (aprox.)"]);
+  document.getElementById("kpis").innerHTML=kpiCards.map(c=>`<div class="kpi"><div class="k-lbl">${c[0]}</div><div class="k-val" style="color:${c[1]>=0?"var(--income)":"var(--cost)"}">${monedaDe("cur").simb} ${fmtM(c[1])}</div><div class="k-sub">${c[2]} · en ${monedaDe("cur").nombre}</div></div>`).join("");
   renderTabla(pg,meses,bloques);
   try{renderCharts(pg,meses,bloques);}catch(e){console.warn("charts:",e);
     document.getElementById("chMes").parentNode.innerHTML="<div style='color:var(--muted);font-size:12px;padding:20px'>Gráfico no disponible en este entorno.</div>";}
-  document.getElementById("foot").innerHTML="Fuente: <b>Datos</b> filtrado por <b>02 - EERR</b>. Ingresos en positivo, gastos en negativo. <b>P) PROVEEDORES</b> y <b>Q) AJUSTES CTAS</b> no entran al resultado.";
+  document.getElementById("foot").innerHTML="Fuente: <b>Datos</b> filtrado por <b>02 - EERR</b>. Ingresos en positivo, gastos en negativo. <b>P) PROVEEDORES</b> y <b>Q) AJUSTES CTAS</b> no entran al resultado."
+    +(sinDes?"<br><b>Desarrollos propios excluidos (aproximado):</b> "+DESARROLLOS_PROPIOS.map(c=>esc(nombreDesarrollo(c))).join(", ")
+      +". El ajuste suma costos y ventas de esos proyectos según Control Proyectos (filas 03 del crudo), en una sola línea: no corrige Margen bruto ni Resultado operativo por separado. Si parte de un desarrollo ya estaba en Inversiones (M) o en P/Q, el resultado sin inversiones ni desarrollos lo descuenta de más.":"");
 }
 function fila(nombre,chip,chipTxt,serie,meses,total,cls){
   const tds=meses.map(m=>{const v=serie?serie[m]:null;const c=v==null?"":(v>=0?"pos":"neg");return `<td class="${c}">${v==null||v===0?"–":fmt(v)}</td>`;}).join("");
@@ -601,8 +637,13 @@ function renderTabla(pg,meses,b){
   secRow("Otros resultados (servicios, logística y otros — también fluctúan mucho, se miran aparte)");bloque("SERVICIOS","c-otr");
   rows+=fila("Otros resultados","","",b.otros,meses,totalSerie(b.otros),"subtotal");
   rows+=fila("Resultado neto (sin inversiones)","","",b.resNetoSinInv,meses,totalSerie(b.resNetoSinInv),"subtotal");
+  if(b.ajDes){
+    rows+=fila("Ajuste: excluir desarrollos propios (aprox.)","","",b.ajDes,meses,totalSerie(b.ajDes));
+    rows+=fila("Resultado neto sin inversiones ni desarrollos (aprox.)","","",b.resNetoSinInvSinDes,meses,totalSerie(b.resNetoSinInvSinDes),"subtotal");
+  }
   secRow("Inversiones");bloque("INVERSIONES","c-otr");
   rows+=fila("Resultado neto + inversiones","","",b.resNeto,meses,totalSerie(b.resNeto),"result");
+  if(b.ajDes) rows+=fila("Resultado neto + inversiones, sin desarrollos propios","","",b.resNetoSinDes,meses,totalSerie(b.resNetoSinDes),"result");
   const otrosNC=pg.filter(x=>x.sec==="OTROS");
   if(otrosNC.length){ secRow("Sin clasificar (revisar GRUPO_MOVIM)"); otrosNC.forEach(x=>rows+=fila(x.grupo,"","",x.serie,meses,x.tot)); }
   secRow("Excluidos del resultado");bloque("EXCLUIDO","c-exc");
@@ -639,10 +680,16 @@ function renderCharts(pg,meses,bloques){
   const ing=meses.map(m=>pg.filter(x=>x.movim==="INGRESOS"&&secs.includes(x.sec)).reduce((s,x)=>s+x.serie[m],0));
   const gas=meses.map(m=>pg.filter(x=>x.movim==="GASTOS"&&secs.includes(x.sec)).reduce((s,x)=>s+x.serie[m],0));
   const res=sel==="todo"?meses.map((m,i)=>ing[i]+gas[i]):meses.map(m=>bloques[sel][m]);
-  chMes=new Chart(document.getElementById("chMes"),{data:{labels,datasets:[
+  const datasets=[
     {type:"bar",label:"Ingresos",data:ing,backgroundColor:"#9BC0A4",borderRadius:4},
     {type:"bar",label:"Egresos",data:gas.map(Math.abs),backgroundColor:"#D7A293",borderRadius:4},
-    {type:"line",label:"Resultado",data:res,borderColor:"#26241F",backgroundColor:"#26241F",tension:.3,pointRadius:3,borderWidth:2}]},options:baseOpts()});
+    {type:"line",label:"Resultado",data:res,borderColor:"#26241F",backgroundColor:"#26241F",tension:.3,pointRadius:3,borderWidth:2}];
+  // Vista sin desarrollos propios: linea punteada extra (las barras quedan contables) solo en las
+  // metricas donde el ajuste aplica entero -- los resultados netos (con y sin inversiones) y "Todo".
+  if(bloques.ajDes&&(sel==="todo"||sel==="resNeto"||sel==="resNetoSinInv")){
+    datasets.push({type:"line",label:"Resultado sin desarrollos (aprox.)",data:res.map((v,i)=>v+bloques.ajDes[meses[i]]),borderColor:"#3d5a80",backgroundColor:"#3d5a80",borderDash:[6,4],tension:.3,pointRadius:3,borderWidth:2});
+  }
+  chMes=new Chart(document.getElementById("chMes"),{data:{labels,datasets},options:baseOpts()});
   const L=["A","B","C","D","G","I"],nom={A:"Proyectos (A)",B:"Alq. módulo (B)",C:"Alq. reefer (C)",D:"Viv. modular (D)",G:"Serv. terc. (G)",I:"Logística (I)"};
   const netos=L.map(l=>pg.filter(x=>x.letra===l).reduce((s,x)=>s+x.tot,0));
   if(chLinea)chLinea.destroy();
@@ -2773,7 +2820,7 @@ function initEerrUI(){
   f.innerHTML="";t.innerHTML="";
   DATA.meses.forEach((m,i)=>{f.add(new Option(mesLabel(m),i));t.add(new Option(mesLabel(m),i));});
   f.value=indiceFechaBase(DATA.meses);t.value=DATA.meses.length-1;
-  ["cur","from","to"].forEach(id=>document.getElementById(id).addEventListener("change",recompute));
+  ["cur","from","to","desMode"].forEach(id=>document.getElementById(id).addEventListener("change",recompute));
   document.getElementById("chSel").addEventListener("change",recompute);
   document.getElementById("chView").addEventListener("change",()=>{
     const v=document.getElementById("chView").value;
