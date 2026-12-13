@@ -7043,6 +7043,22 @@ function exportInformeDiferencias(){
   XLSX.writeFile(wb,`diferencias_${codSel}.xlsx`);
   msg.className="updmsg ok"; msg.textContent="\u2713 Informe descargado: "+conDif.length+" proveedores con diferencia para "+codSel+".";
 }
+/* La columna "Cotizacion" (col. 17) del informe crudo de Tango viene con formato de FECHA (mm-dd-yy) aunque el valor es un
+   numero (ej. 1390). Con cellDates:true SheetJS la devuelve como Date, y N(Date) da 0: ContaParam y ContaOC
+   (que deben usar la cotizacion propia del asiento para el blue, igual que la formula de Excel) terminaban usando
+   siempre la tabla del diccionario. Se vuelve a leer el archivo SIN cellDates y se copia solo esa columna como numero.
+   Si la cantidad de filas o el Nro. de comprobante no coinciden, no se toca nada. Devuelve cuantas filas se rescataron. */
+const COTIZ_COL=17;
+function rescatarCotizacionesNumericas(rows,buf){
+  if(!rows.some((r,i)=>i>0&&r&&r[COTIZ_COL] instanceof Date)) return 0;
+  const wbN=XLSX.read(buf,{type:"array"});
+  const rowsN=XLSX.utils.sheet_to_json(wbN.Sheets[wbN.SheetNames[0]],{header:1,raw:true});
+  if(rowsN.length!==rows.length) return 0;
+  for(let i=1;i<rows.length;i++){ const a=rows[i],b=rowsN[i]; if(!a||!b||String(a[7])!==String(b[7])) return 0; }
+  let n=0;
+  for(let i=1;i<rows.length;i++){ const a=rows[i],b=rowsN[i]; if(a[COTIZ_COL] instanceof Date&&typeof b[COTIZ_COL]==="number"){ a[COTIZ_COL]=b[COTIZ_COL]; n++; } }
+  return n;
+}
 async function onCargarInformeCrudo(file){
   const msgEl=document.getElementById("updMsg");
   if(!puedeEditar("eerr")){ msgEl.className="updmsg err"; msgEl.textContent="Tu usuario no tiene permiso para cargar el crudo (Editar en Estado de Resultados)."; return; }
@@ -7052,6 +7068,7 @@ async function onCargarInformeCrudo(file){
     const wb=XLSX.read(buf,{type:"array",cellDates:true});
     const ws=wb.Sheets[wb.SheetNames[0]];
     const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true});
+    const nCotiz=rescatarCotizacionesNumericas(rows,buf);
     msgEl.textContent="Actualizando diccionario de cotizaciones (Supabase)...";
     const dicOk=await cargarDiccionarioSupabase();
     await cargarClasifProyectosSupabase();
@@ -7106,6 +7123,7 @@ async function onCargarInformeCrudo(file){
     let m2=`OK: EERR actualizado, ${res.meses.length} meses del informe (${res.meses[0]} a ${res.meses[res.meses.length-1]}).`;
     if(nBloq) m2+=` 🔒 ${nBloq} mes(es) del archivo son iguales o anteriores a ${mesLabel(HIST_LOCK.hasta)} (histórico bloqueado) y NO se modificaron.`;
     m2+= dicOk ? ` Diccionario tomado de Supabase: USD Oficial hasta ${HIST_CAMBIARIO.ofic_last||"?"}, USD Billete hasta ${HIST_CAMBIARIO.bill_last||"?"}, FACPCE hasta ${HIST_CAMBIARIO.facpce_last||"?"}.` : " ⚠ No se pudo leer el diccionario de Supabase (revisa conexion o que las tablas usd_diario_oficial/idx_facpce ya existan) — se usó el histórico embebido como respaldo, puede estar desactualizado.";
+    if(nCotiz) m2+=` Cotización propia de ${nCotiz} asientos leída del archivo (ContaParam/ContaOC usan la del asiento para el USD Billete).`;
     if(LIVE_TC.ofic) m2+=` Cotizacion en vivo obtenida de dolarapi.com (${LIVE_TC.fecha||"hoy"}).`; else m2+=" No se pudo conectar a dolarapi.com (revisa conexion) — fechas fuera del historico quedan sin USD/AXI.";
     if(nPend) m2+=` ⚠ ${nPend} filas sin cotizacion completa (fechas sin historico ni dato en vivo) — no se inventaron valores, quedaron en 0 para esas filas.`;
     const corr=Object.values(COTIZ_CORREGIDAS).sort((a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:0);
