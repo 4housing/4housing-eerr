@@ -106,6 +106,9 @@ td.over,.over{color:var(--cost);font-weight:700;}td.under,.under{color:var(--inc
 .pto-inp{width:74px;border:1px solid var(--line);border-radius:6px;padding:3px 5px;font-size:11px;text-align:right;font-variant-numeric:tabular-nums;}
 .base-sel{border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-size:10px;}
 .mut{color:var(--muted);font-size:10px;}
+/* Solapa Inversiones: detalle renglon por renglon compacto (el select global es alto: padding 9px, 14px) */
+#invDetalleTabla th,#invDetalleTabla td{padding:3px 8px;font-size:12px;line-height:1.25;}
+#invDetalleTabla select{padding:1px 6px;font-size:12px;border-radius:6px;min-width:190px;}
 @media(max-width:880px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.grid3{grid-template-columns:1fr}}
 
 /* Reglas genericas para cualquier tabla "table.grid" con columnas fijas (sticky) -- antes estaban
@@ -480,7 +483,9 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   <h3>Reclasificado a Inversión (por proyecto / módulo)</h3>
   <div class="table-wrap"><table id="invReclasifTabla"></table></div>
   <div class="foot" id="invReclasifFoot"></div>
-  <h3 style="margin-top:24px">Inversiones (M) INVERSIONES) — detalle y concepto</h3>
+  <h3 style="margin-top:24px">Resumen por concepto</h3>
+  <div class="table-wrap"><table id="invResumenTabla"></table></div>
+  <h3 style="margin-top:24px">Inversiones (M) INVERSIONES) — detalle renglón por renglón</h3>
   <div class="controls">
     <div class="ctl"><label for="invConceptoNuevo">Nuevo concepto</label><input type="text" id="invConceptoNuevo" style="min-width:220px"></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="agregarConceptoInversion()">Agregar concepto</button></div>
@@ -490,8 +495,6 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   <span id="invImportMsg" class="updmsg">Importa el diccionario de conceptos ("Listas") y la asignación histórica ("Datos tango", columna INVERSION) desde tu Excel de inversiones. Solo agrega lo que falta, nunca pisa un concepto ya asignado acá.</span>
   <div class="table-wrap" style="margin-top:12px"><table id="invDetalleTabla"></table></div>
   <div class="foot" id="invDetalleFoot"></div>
-  <h3 style="margin-top:24px">Resumen por concepto</h3>
-  <div class="table-wrap"><table id="invResumenTabla"></table></div>
 </div>
 
 <div id="view-costeos" style="display:none">
