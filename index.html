@@ -229,6 +229,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
       <button class="tab" data-v="cmv">Proyectos · CMV</button>
       <button class="tab" data-v="proy">Control Proyectos</button>
       <button class="tab" data-v="modulos">Control Módulos</button>
+      <button class="tab" data-v="inversiones">Inversiones</button>
       <button class="tab" data-v="costeos">Costeos</button>
       <button class="tab" data-v="dic">Diccionario</button>
     </nav>
@@ -475,6 +476,24 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   </div>
 </div>
 
+<div id="view-inversiones" style="display:none">
+  <h3>Reclasificado a Inversión (por proyecto / módulo)</h3>
+  <div class="table-wrap"><table id="invReclasifTabla"></table></div>
+  <div class="foot" id="invReclasifFoot"></div>
+  <h3 style="margin-top:24px">Inversiones (M) INVERSIONES) — detalle y concepto</h3>
+  <div class="controls">
+    <div class="ctl"><label for="invConceptoNuevo">Nuevo concepto</label><input type="text" id="invConceptoNuevo" style="min-width:220px"></div>
+    <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="agregarConceptoInversion()">Agregar concepto</button></div>
+    <div class="ctl"><label>&nbsp;</label><button class="btn" id="invImportBtn">Importar detalle de Inversiones (Excel)</button></div>
+    <input type="file" id="invImportFile" accept=".xlsx" style="display:none">
+  </div>
+  <span id="invImportMsg" class="updmsg">Importa el diccionario de conceptos ("Listas") y la asignación histórica ("Datos tango", columna INVERSION) desde tu Excel de inversiones. Solo agrega lo que falta, nunca pisa un concepto ya asignado acá.</span>
+  <div class="table-wrap" style="margin-top:12px"><table id="invDetalleTabla"></table></div>
+  <div class="foot" id="invDetalleFoot"></div>
+  <h3 style="margin-top:24px">Resumen por concepto</h3>
+  <div class="table-wrap"><table id="invResumenTabla"></table></div>
+</div>
+
 <div id="view-costeos" style="display:none">
   <div class="controls">
     <div class="ctl"><label for="cosProy">Proyecto</label><select id="cosProy" style="min-width:300px"></select></div>
@@ -663,7 +682,7 @@ function renderCharts(pg,meses,bloques){
    "Miembro con edición" (editor, se tilda a mano); editar siempre dentro de ver. Dirección ve y edita todo.
    OJO: esto oculta/bloquea en la pantalla; la base (RLS de eerr_estado) sigue permitiendo escribir a
    cualquiera con el sector eerr -- endurecerlo es un SQL aparte. */
-const SECC_EERR=["eerr","pto","cmv","proy","modulos","costeos","dic"];
+const SECC_EERR=["eerr","pto","cmv","proy","modulos","inversiones","costeos","dic"];
 // Secciones sensibles: sin listas guardadas en el portal NO se ven (Dirección las habilita a mano).
 const SECC_EERR_SENSIBLES=new Set(["costeos"]);
 const PERM_EERR={dir:true,ver:new Set(SECC_EERR),editar:new Set(SECC_EERR),cargo:"",nombre:""};
@@ -716,7 +735,7 @@ function aplicarPermisosEerr(){
   const vis=document.querySelector(".tab.active");
   if(!vis||!puedeVer(vis.dataset.v)){ const pri=SECC_EERR.find(puedeVer); if(pri) showView(pri); }
 }
-function showView(v){if(!puedeVer(v))return;document.getElementById("view-eerr").style.display=v==="eerr"?"":"none";document.getElementById("view-pto").style.display=v==="pto"?"":"none";document.getElementById("view-cmv").style.display=v==="cmv"?"":"none";document.getElementById("view-proy").style.display=v==="proy"?"":"none";document.getElementById("view-modulos").style.display=v==="modulos"?"":"none";if(v==="modulos")(MOD_UI.sub==="old"?renderControlModulos():renderModulos());document.getElementById("view-costeos").style.display=v==="costeos"?"":"none";if(v==="costeos")initCosteos();document.getElementById("view-dic").style.display=v==="dic"?"":"none";document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.v===v));if(v==="dic")initDic();if(v==="pto")showPtoSub("main");}
+function showView(v){if(!puedeVer(v))return;document.getElementById("view-eerr").style.display=v==="eerr"?"":"none";document.getElementById("view-pto").style.display=v==="pto"?"":"none";document.getElementById("view-cmv").style.display=v==="cmv"?"":"none";document.getElementById("view-proy").style.display=v==="proy"?"":"none";document.getElementById("view-modulos").style.display=v==="modulos"?"":"none";if(v==="modulos")(MOD_UI.sub==="old"?renderControlModulos():renderModulos());document.getElementById("view-inversiones").style.display=v==="inversiones"?"":"none";if(v==="inversiones")renderInversiones();document.getElementById("view-costeos").style.display=v==="costeos"?"":"none";if(v==="costeos")initCosteos();document.getElementById("view-dic").style.display=v==="dic"?"":"none";document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.v===v));if(v==="dic")initDic();if(v==="pto")showPtoSub("main");}
 // Sub-pestañas dentro de Presupuesto·Estructura: "Presupuesto" (la tabla) e "Historial de cambios"
 // (antes era una pestaña propia del nivel superior, pero ocupaba mucho lugar para algo que se usa
 // poco -- ahora vive adentro, sin competir con las pestañas principales).
@@ -3041,6 +3060,10 @@ async function guardarTodoEnSupabase(){
     guardarClave('APERTURA_ORDEN_AUX0N',APERTURA_ORDEN_AUX0N),
     guardarClave('APERTURA_PTO',APERTURA_PTO),
     guardarClave('APERTURA_ESTRUCTURA_TOTAL',APERTURA_ESTRUCTURA_TOTAL),
+    guardarClave('AJUSTE_INVERSION',AJUSTE_INVERSION),
+    guardarClave('INVERSION_CONCEPTOS',INVERSION_CONCEPTOS),
+    guardarClave('INVERSION_CONCEPTO_ASIGNACION',INVERSION_CONCEPTO_ASIGNACION),
+    guardarClave('INVERSION_DETALLE',INVERSION_DETALLE),
   ]);
   return res.filter(r=>r&&!r.ok);
 }
@@ -3066,11 +3089,12 @@ function quitarCuentasPtoEliminadas(){
 }
 async function cargarTodoDesdeSupabase(){
   if(!sbClient) return false;
-  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet]=await Promise.all([
+  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd]=await Promise.all([
     cargarClave('DATA'),cargarClave('CONFIG_PTO'),cargarClave('PROJ_DATA'),cargarClave('OVERRIDES'),cargarClave('PROJ_OV'),
     cargarClave('PROY_CTRL'),cargarClave('PROY_CTRL_OC'),cargarClave('PROY_CTRL_PF'),cargarClave('PROY_CTRL_MANUAL'),cargarClave('CMV_AVISOS'),
     cargarClave('HIST_LOCK'),cargarClave('TC_COMPROBANTE_OVERRIDE'),cargarClave('APERTURA_DETALLE'),cargarClave('APERTURA_ORDEN'),cargarClave('APERTURA_PTO'),
-    cargarClave('APERTURA_AUX2_DETALLE'),cargarClave('APERTURA_ORDEN_AUX0N'),cargarClave('APERTURA_ESTRUCTURA_TOTAL')
+    cargarClave('APERTURA_AUX2_DETALLE'),cargarClave('APERTURA_ORDEN_AUX0N'),cargarClave('APERTURA_ESTRUCTURA_TOTAL'),
+    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE')
   ]);
   let hubo=false;
   if(d&&d.grupos){ DATA.grupos=d.grupos; DATA.meses=completarMeses(d.meses||DATA.meses); hubo=true; }
@@ -3100,6 +3124,10 @@ async function cargarTodoDesdeSupabase(){
     if(pc2){ Object.assign(APERTURA_AUX2_DETALLE,pc2); hubo=true; } }
   if(apoAux0N){ Object.assign(APERTURA_ORDEN_AUX0N,apoAux0N); hubo=true; }
   if(apet){ Object.assign(APERTURA_ESTRUCTURA_TOTAL,apet); hubo=true; }
+  if(ainv&&ainv.detalle){ AJUSTE_INVERSION=ainv; hubo=true; }
+  if(invc&&invc.length){ INVERSION_CONCEPTOS=invc; hubo=true; }
+  if(invca){ Object.assign(INVERSION_CONCEPTO_ASIGNACION,invca); hubo=true; }
+  if(invd&&invd.length){ INVERSION_DETALLE=invd; hubo=true; }
   return hubo; // false = todavia no hay nada guardado, se queda con el historico de muestra embebido
 }
 
@@ -3414,6 +3442,277 @@ function mergeEERRIntoData(res){
   const grupos=Object.keys(byKey).filter(k=>Object.keys(byKey[k]).length).map(k=>{const[grupo,movim]=k.split("\u241F");return{grupo,movim,serie:byKey[k]};});
   DATA.meses=completarMeses(meses); DATA.grupos=grupos;
 }
+/* Reclasificaci\u00F3n a Inversi\u00F3n (a pedido de Micaela, 2026-12): proyectos que se plantearon para
+   vender pero todav\u00EDa no generaron ingreso (o muy poco), y contenedores en refacci\u00F3n, hoy
+   contabilizados en Tango bajo Ventas/CMV o Costo Alquiler M\u00F3dulo, distorsionan el Margen Bruto
+   como si fueran p\u00E9rdida operativa. Se sacan de ah\u00ED y se suman a Inversiones SOLO para esta
+   vista -- no se toca lo cargado en Tango/Compras. Reglas, tal cual las dio Micaela:
+     1) Costo Alquiler M\u00F3dulo + aux 04 (Control M\u00F3dulos) = IF4346 o IF4430 -> Inversi\u00F3n.
+     2) A) VENTA o A) CMV VENTA + aux 03 (proyecto) en la lista de abajo -> Inversi\u00F3n.
+   Si el mismo c\u00F3digo tiene movimientos en OTRO grupo (ej. PL0075 tambi\u00E9n en K) ESTRUCTURA, que
+   es el costo de mantenimiento de esa inversi\u00F3n, no m\u00E1s inversi\u00F3n en s\u00ED) esos NO se tocan: la
+   regla es por combinaci\u00F3n grupo+c\u00F3digo, no por c\u00F3digo solo. Se resuelve por rengl\u00F3n (comprobante
+   + cuenta, igual granularidad que el Control de cuadre de Proyectos\u00B7CMV): si esa combinaci\u00F3n
+   tiene m\u00E1s de un grupo en el 02-EERR (mezcla rara), no se toca, por las dudas. */
+const RECLASIF_INV_VENTA_CMV=new Set(["PL0030","PL0058","PL0072","PL0075","IF4389","PL0105","PL0123"]);
+const RECLASIF_INV_ALQUILER_MODULO=new Set(["IF4346","IF4430"]);
+const RECLASIF_INV_GRUPOS_VENTA_CMV=new Set(["A) VENTA","A) CMV VENTA"]);
+// Regla 1, tal cual la precis\u00F3 Micaela viendo el crudo real: no alcanza con el Grupo (eso tambi\u00E9n
+// agarrar\u00EDa Sueldos/Bono Producci\u00F3n/Impuestos y Tasas de IF4346/IF4430, que son el COSTO DE MANO DE
+// OBRA de la refacci\u00F3n en s\u00ED -- aux 03, no aux 04 -- y todav\u00EDa no est\u00E1 confirmado si corresponden a
+// Inversi\u00F3n; por ahora se dejan afuera, sin tocar, hasta que lo confirme). La cuenta contable real
+// es "Gastos Mantenimiento Modulos" (52000011) -- confirmado contra el crudo 2022-08..2027-03: TODAS
+// las filas aux 04 de IF4346/IF4430 (526) son esa cuenta exacta, bajo B) COSTO ALQUILER MODULO.
+const RECLASIF_INV_ALQUILER_MODULO_CUENTA="52000011";
+function calcularAjusteInversionReclasif(rows){
+  const S=s=>(s==null?"":(""+s).trim());
+  const N=x=>{const v=typeof x==="number"?x:parseFloat(x);return isNaN(v)?0:v;};
+  const k02={};
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i]; if(!r||r.length<10) continue;
+    if(S(r[1])!=="02 - EERR") continue;
+    const key=S(r[6])+"\u241F"+S(r[7])+"\u241F"+S(r[8]);
+    (k02[key]=k02[key]||new Set()).add(S(r[3]));
+  }
+  const grupoUnico=key=>{ const cl=k02[key]; return (cl&&cl.size===1)?[...cl][0]:null; };
+  const movimientos={}, detalle={};
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i]; if(!r||r.length<13) continue;
+    const tipoAux=S(r[1]);
+    let aplica=false, grupoEsperado=null, codigo=null;
+    if(tipoAux==="03 - INSTRUCTIVO DE FABRICACION"){
+      // aux 03: el c\u00F3digo de proyecto est\u00E1 en "Auxiliar" (col. 2) tal cual, ej. "PL0030".
+      const cod=S(r[2]);
+      if(RECLASIF_INV_VENTA_CMV.has(cod)){ aplica=true; codigo=cod; }
+    } else if(tipoAux==="04 - CONTENEDOR/MODULO"){
+      // aux 04: "Auxiliar" (col. 2) es un slot interno rotativo (ej. "A00007"), NO el c\u00F3digo del
+      // m\u00F3dulo -- el c\u00F3digo real est\u00E1 al principio de "Desc. auxiliar" (col. 3), ej.
+      // "IF4346 RE BUILDING TRAILERS". Confirmado contra el crudo real (2026-12).
+      const descCod=S(r[3]).split(/\s+/)[0];
+      if(RECLASIF_INV_ALQUILER_MODULO.has(descCod)&&S(r[8])===RECLASIF_INV_ALQUILER_MODULO_CUENTA){ aplica=true; codigo=descCod; grupoEsperado="B) COSTO ALQUILER MODULO"; }
+    }
+    if(!aplica) continue;
+    const key=S(r[6])+"\u241F"+S(r[7])+"\u241F"+S(r[8]);
+    const grupo=grupoUnico(key);
+    if(!grupo) continue;
+    if(grupoEsperado?grupo!==grupoEsperado:!RECLASIF_INV_GRUPOS_VENTA_CMV.has(grupo)) continue;
+    const origen=S(r[0]), comprobante=S(r[7]);
+    const fecha=parseFechaCell(r[5]); if(!fecha) continue;
+    const ym=fecha.getUTCFullYear()+"-"+String(fecha.getUTCMonth()+1).padStart(2,"0");
+    const dstr=ym+"-"+String(fecha.getUTCDate()).padStart(2,"0");
+    const ars=N(r[12]), ext=N(r[15]), cotiz=N(r[17]);
+    const tcOfic=tcOficFor(dstr,origen,ars,ext,comprobante), tcBill=tcBillFor(dstr,origen,cotiz,comprobante), axiF=axiFactorFor(ym);
+    const usdOfic=tcOfic?ars/tcOfic:0, usdBill=tcBill?ars/tcBill:0, axi=axiF!=null?ars*axiF:0;
+    if(!movimientos[grupo]) movimientos[grupo]={};
+    if(!movimientos[grupo][ym]) movimientos[grupo][ym]=[0,0,0,0];
+    const m=movimientos[grupo][ym]; m[0]+=ars; m[1]+=usdOfic; m[2]+=usdBill; m[3]+=axi;
+    if(!detalle[codigo]) detalle[codigo]={origen:grupo,porMes:{},total:[0,0,0,0]};
+    if(!detalle[codigo].porMes[ym]) detalle[codigo].porMes[ym]=[0,0,0,0];
+    const d=detalle[codigo].porMes[ym]; d[0]+=ars; d[1]+=usdOfic; d[2]+=usdBill; d[3]+=axi;
+    const t=detalle[codigo].total; t[0]+=ars; t[1]+=usdOfic; t[2]+=usdBill; t[3]+=axi;
+  }
+  return {movimientos, detalle};
+}
+let AJUSTE_INVERSION={movimientos:{},detalle:{}}; // ultimo calculo (del ultimo crudo cargado), para la solapa Inversiones
+function aplicarAjusteInversionReclasif(ajuste){
+  AJUSTE_INVERSION=ajuste;
+  const buscar=(grupo,movim)=>DATA.grupos.find(g=>g.grupo===grupo&&g.movim===movim);
+  Object.keys(ajuste.movimientos).forEach(grupo=>{
+    const movim=GRUPO_MOVIM[grupo]||"GASTOS";
+    const porMes=ajuste.movimientos[grupo];
+    Object.keys(porMes).forEach(ym=>{
+      if(mesBloqueado(ym)) return; // los meses bloqueados no se tocan, igual que el resto de la app
+      const [ars,usdOfic,usdBill,axi]=porMes[ym];
+      const gOrig=buscar(grupo,movim);
+      if(gOrig&&gOrig.serie[ym]!=null){
+        const v=gOrig.serie[ym].slice();
+        v[0]-=ars; v[1]-=usdOfic; v[2]-=usdBill; v[3]-=axi;
+        gOrig.serie[ym]=v;
+      }
+      let gInv=buscar("M) INVERSIONES",movim);
+      if(!gInv){ gInv={grupo:"M) INVERSIONES",movim,serie:{}}; DATA.grupos.push(gInv); }
+      const base=gInv.serie[ym]?gInv.serie[ym].slice():[0,0,0,0];
+      base[0]+=ars; base[1]+=usdOfic; base[2]+=usdBill; base[3]+=axi;
+      gInv.serie[ym]=base;
+    });
+  });
+}
+/* Diccionario de "conceptos de inversi\u00F3n" (a pedido de Micaela, 2026-12): las inversiones sin
+   proyecto (autoelevador, terrenos, leasing, gr\u00FAa, etc.) no tienen ning\u00FAn auxiliar en Tango --
+   ella las identifica a mano en un Excel aparte. Ac\u00E1 se les da un lugar fijo adentro de la app:
+   un diccionario cerrado de conceptos (para no repetir el mismo tipo de inversi\u00F3n con nombres
+   distintos) y una asignaci\u00F3n por transacci\u00F3n. Semilla inicial: los 20 conceptos que ya ten\u00EDa
+   en su Excel de inversiones (2026-12); las 1041 asignaciones hist\u00F3ricas de ese mismo archivo
+   se importan con el bot\u00F3n "Importar detalle de Inversiones" (no se embeben ac\u00E1, para no inflar
+   el c\u00F3digo con datos de una sola vez -- ver onImportarDetalleInversiones). De ah\u00ED en m\u00E1s, todo
+   lo nuevo se asigna a mano, en esta misma solapa. */
+let INVERSION_CONCEPTOS=["AH735JV","AUTOELEVADOR","CNC","DESARROLLO PRODUCTOS","DESINVERSION BASICOS","DESINVERSION GRUA","DESINVERSION REEFERS","GRUA","HERRAMIENTAS","LEASING","LUDWIG","NOTEBOOKS","OFICINA CABA","PERCHA","PROD EQUIDAD","REEFERS","STARLINK","TALLER","TERRENO LA HUELLA","TERRENO URUGUAY"];
+let INVERSION_CONCEPTO_ASIGNACION={}; // clave transaccion (tipoComp\u241Fnro\u241Fcuenta\u241Ffecha) -> concepto, manual, no se pisa con cada carga
+let INVERSION_DETALLE=[]; // detalle transaccional de M) INVERSIONES del ultimo crudo cargado (se reemplaza entero con cada carga, igual criterio que el resto de la app)
+function claveInversion(tipoComp,nroComp,cuenta,dstr){ return tipoComp+"\u241F"+nroComp+"\u241F"+cuenta+"\u241F"+dstr; }
+function parseInversionDetalle(rows){
+  const S=s=>(s==null?"":(""+s).trim());
+  const N=x=>{const v=typeof x==="number"?x:parseFloat(x);return isNaN(v)?0:v;};
+  const porClave={};
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i]; if(!r||r.length<13) continue;
+    if(S(r[1])!=="02 - EERR"||S(r[3])!=="M) INVERSIONES") continue;
+    const origen=S(r[0]), leyenda=S(r[4]), tipoComp=S(r[6]), comprobante=S(r[7]), cuenta=S(r[8]), descCuenta=S(r[9]);
+    const fecha=parseFechaCell(r[5]); if(!fecha) continue;
+    const ym=fecha.getUTCFullYear()+"-"+String(fecha.getUTCMonth()+1).padStart(2,"0");
+    const dstr=ym+"-"+String(fecha.getUTCDate()).padStart(2,"0");
+    const ars=N(r[12]), ext=N(r[15]), cotiz=N(r[17]);
+    const tcOfic=tcOficFor(dstr,origen,ars,ext,comprobante), tcBill=tcBillFor(dstr,origen,cotiz,comprobante), axiF=axiFactorFor(ym);
+    const usdOfic=tcOfic?ars/tcOfic:0, usdBill=tcBill?ars/tcBill:0, axi=axiF!=null?ars*axiF:0;
+    const clave=claveInversion(tipoComp,comprobante,cuenta,dstr);
+    if(!porClave[clave]) porClave[clave]={clave,mes:ym,tipoComprobante:tipoComp,comprobante,cuenta,descCuenta,leyenda,ars:0,usdOfic:0,usdBill:0,axi:0};
+    const d=porClave[clave]; d.ars+=ars; d.usdOfic+=usdOfic; d.usdBill+=usdBill; d.axi+=axi;
+  }
+  return Object.values(porClave);
+}
+function mergeInversionDetalleIntoData(detalleNuevo){
+  const mesesNuevos=new Set(detalleNuevo.map(d=>d.mes));
+  const viejo=INVERSION_DETALLE.filter(d=>mesBloqueado(d.mes)||!mesesNuevos.has(d.mes));
+  const nuevo=detalleNuevo.filter(d=>!mesBloqueado(d.mes));
+  INVERSION_DETALLE=[...viejo,...nuevo];
+}
+function conceptoDe(clave){ return INVERSION_CONCEPTO_ASIGNACION[clave]||""; }
+function asignarConceptoInversion(clave,concepto){
+  if(concepto) INVERSION_CONCEPTO_ASIGNACION[clave]=concepto; else delete INVERSION_CONCEPTO_ASIGNACION[clave];
+  guardarClave('INVERSION_CONCEPTO_ASIGNACION',INVERSION_CONCEPTO_ASIGNACION);
+  renderInversiones();
+}
+window.asignarConceptoInversion=asignarConceptoInversion;
+function agregarConceptoInversion(){
+  const inp=document.getElementById("invConceptoNuevo"); const v=(inp.value||"").trim();
+  if(!v) return;
+  if(!INVERSION_CONCEPTOS.some(c=>c.toUpperCase()===v.toUpperCase())){ INVERSION_CONCEPTOS.push(v); INVERSION_CONCEPTOS.sort(); guardarClave('INVERSION_CONCEPTOS',INVERSION_CONCEPTOS); }
+  inp.value="";
+  renderInversiones();
+}
+window.agregarConceptoInversion=agregarConceptoInversion;
+/* Importa, UNA VEZ (o cada vez que Micaela actualice su propio Excel de inversiones en paralelo),
+   el diccionario de conceptos ("Listas") y la asignaci\u00F3n hist\u00F3rica ("Datos tango", columna
+   "INVERSION") desde el mismo archivo que ella arma a mano. Solo agrega lo que falta -- nunca
+   pisa un concepto ya asignado a mano ac\u00E1 adentro. */
+async function onImportarDetalleInversiones(file){
+  const msgEl=document.getElementById("invImportMsg");
+  msgEl.className="updmsg"; msgEl.textContent="Leyendo archivo...";
+  try{
+    const buf=await file.arrayBuffer();
+    const wb=XLSX.read(buf,{type:"array",cellDates:true});
+    let nConceptos=0, nAsignados=0;
+    if(wb.SheetNames.includes("Listas")){
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets["Listas"],{header:1,raw:true});
+      rows.forEach(r=>{ const v=(r&&r[0]!=null)?String(r[0]).trim():""; if(v&&!INVERSION_CONCEPTOS.some(c=>c.toUpperCase()===v.toUpperCase())){ INVERSION_CONCEPTOS.push(v); nConceptos++; } });
+    }
+    if(wb.SheetNames.includes("Datos tango")){
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets["Datos tango"],{header:1,raw:true});
+      let cols=null;
+      for(let i=0;i<rows.length&&!cols;i++){
+        const r=rows[i]||[]; const idx=r.findIndex(c=>String(c||"").trim()==="Tipo comprobante");
+        if(idx<0) continue;
+        cols={}; r.forEach((c,j)=>cols[String(c||"").trim()]=j);
+        if(cols["INVERSION"]==null) cols=null; // encabezado sin la columna que necesitamos: seguir buscando
+        else { rows.splice(0,i+1); } // deja solo las filas de datos, despues del encabezado encontrado
+      }
+      if(cols){
+        rows.forEach(r=>{
+          if(!r) return;
+          const concepto=(r[cols["INVERSION"]]!=null?String(r[cols["INVERSION"]]).trim():"");
+          if(!concepto) return;
+          const tipoComp=String(r[cols["Tipo comprobante"]]||"").trim(), nroComp=String(r[cols["Nro. comprobante"]]||"").trim(), cuenta=String(r[cols["C\u00F3d. cuenta"]]||"").trim();
+          const fecha=parseFechaCell(r[cols["Fecha de emisi\u00F3n"]]); if(!fecha) return;
+          const dstr=fecha.getUTCFullYear()+"-"+String(fecha.getUTCMonth()+1).padStart(2,"0")+"-"+String(fecha.getUTCDate()).padStart(2,"0");
+          const clave=claveInversion(tipoComp,nroComp,cuenta,dstr);
+          if(!INVERSION_CONCEPTO_ASIGNACION[clave]){ INVERSION_CONCEPTO_ASIGNACION[clave]=concepto; nAsignados++; }
+          if(!INVERSION_CONCEPTOS.some(c=>c.toUpperCase()===concepto.toUpperCase())){ INVERSION_CONCEPTOS.push(concepto); nConceptos++; }
+        });
+      }
+    }
+    INVERSION_CONCEPTOS.sort();
+    await Promise.all([guardarClave('INVERSION_CONCEPTOS',INVERSION_CONCEPTOS),guardarClave('INVERSION_CONCEPTO_ASIGNACION',INVERSION_CONCEPTO_ASIGNACION)]);
+    renderInversiones();
+    msgEl.className="updmsg ok";
+    msgEl.textContent="OK: "+nConceptos+" concepto(s) nuevo(s) y "+nAsignados+" asignaci\u00F3n(es) nueva(s) importadas. Guardado en Supabase.";
+  }catch(e){
+    msgEl.className="updmsg err"; msgEl.textContent="Error procesando el archivo: "+e.message;
+    console.error(e);
+  }
+}
+window.onImportarDetalleInversiones=onImportarDetalleInversiones;
+(function(){
+  const btn=document.getElementById("invImportBtn"),inp=document.getElementById("invImportFile");
+  if(btn&&inp){
+    btn.addEventListener("click",()=>inp.click());
+    inp.addEventListener("change",ev=>{const file=ev.target.files[0];if(file)onImportarDetalleInversiones(file);ev.target.value="";});
+  }
+})();
+function opcionesConceptoHTML(actual){
+  return [""].concat(INVERSION_CONCEPTOS).map(c=>`<option value="${esc(c)}"${c===actual?" selected":""}>${c?esc(c):"(sin asignar)"}</option>`).join("");
+}
+function mesesConAjusteOInversion(){
+  const set=new Set();
+  Object.values(AJUSTE_INVERSION.detalle||{}).forEach(d=>Object.keys(d.porMes).forEach(m=>set.add(m)));
+  INVERSION_DETALLE.forEach(d=>set.add(d.mes));
+  return [...set].sort();
+}
+function renderInversionReclasifTabla(){
+  const meses=mesesConAjusteOInversion();
+  const codigos=Object.keys(AJUSTE_INVERSION.detalle||{}).sort();
+  const monthHdr=meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("");
+  let rows="", totGeneral=0;
+  codigos.forEach(cod=>{
+    const d=AJUSTE_INVERSION.detalle[cod];
+    const cells=meses.map(m=>{ const v=d.porMes[m]?d.porMes[m][0]:0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?fmt(v):"\u2013"}</td>`; }).join("");
+    rows+=`<tr><td class="fz fz1">${esc(cod)} <span class="chip">${esc(d.origen)}</span></td>${cells}<td class="fzr${signoCls(d.total[0])}" style="text-align:right"><b>${fmt(d.total[0])}</b></td></tr>`;
+    totGeneral+=d.total[0];
+  });
+  const tabla=document.getElementById("invReclasifTabla"); if(!tabla) return;
+  tabla.className="grid";
+  tabla.innerHTML=codigos.length
+    ? `<thead><tr><th class="fz fz1">C\u00F3digo</th>${monthHdr}<th class="fzr">Total ARS</th></tr></thead><tbody>${rows}</tbody>`
+    : `<tbody><tr><td class="mut" style="padding:16px">Sin reclasificaciones en el per\u00EDodo cargado.</td></tr></tbody>`;
+  document.getElementById("invReclasifFoot").innerHTML=codigos.length?"Total reclasificado a Inversi\u00F3n: <b>"+fmt(totGeneral)+"</b> ARS (se rest\u00F3 de Ventas/CMV/Costo Alquiler M\u00F3dulo, seg\u00FAn corresponda).":"";
+}
+function renderInversionDetalleTabla(){
+  const filas=INVERSION_DETALLE.slice().sort((a,b)=>a.mes<b.mes?1:a.mes>b.mes?-1:0).map(d=>{
+    const actual=conceptoDe(d.clave);
+    return `<tr${actual?"":' class="neg"'}><td>${mesLabel(d.mes)}</td><td>${esc(d.tipoComprobante)} ${esc(d.comprobante)}</td><td>${esc(d.descCuenta)}</td><td>${esc(d.leyenda)}</td><td style="text-align:right">${fmt(d.ars)}</td><td><select onchange="asignarConceptoInversion('${esc(d.clave)}',this.value)">${opcionesConceptoHTML(actual)}</select></td></tr>`;
+  }).join("");
+  const tabla=document.getElementById("invDetalleTabla"); if(!tabla) return;
+  tabla.className="grid";
+  tabla.innerHTML=INVERSION_DETALLE.length
+    ? `<thead><tr><th>Mes</th><th>Comprobante</th><th>Cuenta</th><th>Leyenda</th><th>Importe ARS</th><th>Concepto</th></tr></thead><tbody>${filas}</tbody>`
+    : `<tbody><tr><td class="mut" style="padding:16px">Sin transacciones M) Inversiones en el crudo cargado.</td></tr></tbody>`;
+  const sinAsignar=INVERSION_DETALLE.filter(d=>!conceptoDe(d.clave)).length;
+  document.getElementById("invDetalleFoot").innerHTML=INVERSION_DETALLE.length?(sinAsignar?`<span class="over">\u26A0 ${sinAsignar} transacci\u00F3n(es) sin concepto asignar.</span>`:"Todas las transacciones tienen concepto asignado."):"";
+}
+function renderInversionResumenTabla(){
+  const meses=[...new Set(INVERSION_DETALLE.map(d=>d.mes))].sort();
+  const porConcepto={};
+  INVERSION_DETALLE.forEach(d=>{
+    const c=conceptoDe(d.clave)||"(sin asignar)";
+    if(!porConcepto[c]) porConcepto[c]={};
+    porConcepto[c][d.mes]=(porConcepto[c][d.mes]||0)+d.ars;
+  });
+  const conceptos=Object.keys(porConcepto).sort();
+  const monthHdr=meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("");
+  const rows=conceptos.map(c=>{
+    const cells=meses.map(m=>{ const v=porConcepto[c][m]||0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?fmt(v):"\u2013"}</td>`; }).join("");
+    const total=meses.reduce((s,m)=>s+(porConcepto[c][m]||0),0);
+    return `<tr><td class="fz fz1">${esc(c)}</td>${cells}<td class="fzr${signoCls(total)}" style="text-align:right"><b>${fmt(total)}</b></td></tr>`;
+  }).join("");
+  const tabla=document.getElementById("invResumenTabla"); if(!tabla) return;
+  tabla.className="grid";
+  tabla.innerHTML=conceptos.length?`<thead><tr><th class="fz fz1">Concepto</th>${monthHdr}<th class="fzr">Total ARS</th></tr></thead><tbody>${rows}</tbody>`:"";
+}
+function renderInversiones(){
+  renderInversionReclasifTabla();
+  renderInversionDetalleTabla();
+  renderInversionResumenTabla();
+}
+window.renderInversiones=renderInversiones;
 /* Presupuesto\u00B7Estructura: mismas filas "02 - EERR" que el EERR, pero agregadas por cuenta puntual
    (columna "Cuenta") en vez de por el grupo entero -- es el detalle que necesita cada l\u00EDnea de
    CONFIG_PTO. Antes CONFIG_PTO.serie quedaba fijo para siempre (se hab\u00EDa cargado una sola vez a
@@ -6459,6 +6758,8 @@ async function onCargarInformeCrudo(file){
       if(!ok){ msgEl.className="updmsg"; msgEl.textContent="Carga cancelada: no se modificó nada. Si querés conservar esos meses, primero elegí el mes en \"Bloquear hasta:\", ingresá la clave y hacé clic en \"Aplicar\" — después volvé a subir este archivo."; return; }
     }
     mergeEERRIntoData(res);
+    aplicarAjusteInversionReclasif(calcularAjusteInversionReclasif(rows));
+    mergeInversionDetalleIntoData(parseInversionDetalle(rows));
     const resCuentas=parseRawLedgerCuentas(rows);
     const nCuentas=mergePtoRealIntoConfig(resCuentas);
     mergeAperturaIntoData(resCuentas);
@@ -6481,6 +6782,7 @@ async function onCargarInformeCrudo(file){
       renderPto();
     }catch(e){console.warn("pto:",e);}
     try{ poblarMesesApertura(); renderPtoApertura(); }catch(e){console.warn("apertura:",e);}
+    try{ renderInversiones(); }catch(e){console.warn("inversiones:",e);}
     try{
       const cd=document.getElementById("cmvDesde"),ch=document.getElementById("cmvHasta");
       cd.innerHTML="";ch.innerHTML="";
