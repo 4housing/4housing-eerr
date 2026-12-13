@@ -3520,7 +3520,7 @@ function calcularAjusteInversionReclasif(rows){
   }
   return {movimientos, detalle};
 }
-let AJUSTE_INVERSION={movimientos:{},detalle:{}}; // ultimo calculo (del ultimo crudo cargado), para la solapa Inversiones
+let AJUSTE_INVERSION={movimientos:{},detalle:{}}; // reclasificado vigente (meses bloqueados conservados + meses del ultimo crudo, ver mergeAjusteInversion), para la solapa Inversiones
 function aplicarAjusteInversionReclasif(ajuste){
   AJUSTE_INVERSION=ajuste;
   const buscar=(grupo,movim)=>DATA.grupos.find(g=>g.grupo===grupo&&g.movim===movim);
@@ -3543,6 +3543,34 @@ function aplicarAjusteInversionReclasif(ajuste){
       gInv.serie[ym]=base;
     });
   });
+}
+/* Une el ajuste recien calculado (de ESTE crudo) con el guardado, mes por mes, igual criterio que
+   mergeEERRIntoData / mergeInversionDetalleIntoData: los meses bloqueados conservan lo que ya estaba
+   (DATA no se toca ahi, asi que la tabla de control tampoco debe cambiar) y los no bloqueados se
+   reemplazan por lo nuevo (un mes no bloqueado que ya no viene en el crudo se descarta, igual que en
+   DATA). Sin esto, cargar un crudo parcial con el historico bloqueado dejaba la tabla de control solo
+   con los meses nuevos, aunque el EERR siguiera reclasificado. */
+function mergeAjusteInversion(nuevo){
+  const viejo=AJUSTE_INVERSION||{}, vMov=viejo.movimientos||{}, vDet=viejo.detalle||{};
+  const nMov=nuevo.movimientos||{}, nDet=nuevo.detalle||{};
+  const mezclar=(pmViejo,pmNuevo)=>{
+    const r={};
+    Object.keys(pmViejo||{}).forEach(m=>{ if(mesBloqueado(m)) r[m]=pmViejo[m]; });
+    Object.keys(pmNuevo||{}).forEach(m=>{ if(!mesBloqueado(m)) r[m]=pmNuevo[m]; });
+    return r;
+  };
+  const out={movimientos:{},detalle:{}};
+  new Set([...Object.keys(vMov),...Object.keys(nMov)]).forEach(g=>{
+    const r=mezclar(vMov[g],nMov[g]); if(Object.keys(r).length) out.movimientos[g]=r;
+  });
+  new Set([...Object.keys(vDet),...Object.keys(nDet)]).forEach(c=>{
+    const dv=vDet[c], dn=nDet[c];
+    const porMes=mezclar(dv&&dv.porMes,dn&&dn.porMes), ms=Object.keys(porMes);
+    if(!ms.length) return;
+    const total=[0,0,0,0]; ms.forEach(m=>porMes[m].forEach((x,i)=>{ total[i]+=x; }));
+    out.detalle[c]={origen:(dn||dv).origen,porMes,total};
+  });
+  return out;
 }
 /* Diccionario de "conceptos de inversi\u00F3n" (a pedido de Micaela, 2026-12): las inversiones sin
    proyecto (autoelevador, terrenos, leasing, gr\u00FAa, etc.) no tienen ning\u00FAn auxiliar en Tango --
@@ -6765,7 +6793,7 @@ async function onCargarInformeCrudo(file){
       if(!ok){ msgEl.className="updmsg"; msgEl.textContent="Carga cancelada: no se modificó nada. Si querés conservar esos meses, primero elegí el mes en \"Bloquear hasta:\", ingresá la clave y hacé clic en \"Aplicar\" — después volvé a subir este archivo."; return; }
     }
     mergeEERRIntoData(res);
-    aplicarAjusteInversionReclasif(calcularAjusteInversionReclasif(rows));
+    aplicarAjusteInversionReclasif(mergeAjusteInversion(calcularAjusteInversionReclasif(rows)));
     mergeInversionDetalleIntoData(parseInversionDetalle(rows));
     const resCuentas=parseRawLedgerCuentas(rows);
     const nCuentas=mergePtoRealIntoConfig(resCuentas);
