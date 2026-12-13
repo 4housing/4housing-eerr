@@ -109,6 +109,9 @@ td.over,.over{color:var(--cost);font-weight:700;}td.under,.under{color:var(--inc
 /* Solapa Inversiones: detalle renglon por renglon compacto (el select global es alto: padding 9px, 14px) */
 #invDetalleTabla th,#invDetalleTabla td{padding:3px 8px;font-size:12px;line-height:1.25;}
 #invDetalleTabla select{padding:1px 6px;font-size:12px;border-radius:6px;min-width:190px;}
+#invDetalleTabla input.inv-concepto{padding:1px 6px;font-size:12px;border:1px solid var(--line);border-radius:6px;min-width:190px;background:#fff;color:var(--ink);}
+.inv-mv{border:1px solid var(--line);background:#fff;border-radius:4px;font-size:9px;line-height:1;padding:2px 5px;cursor:pointer;margin-right:2px;color:var(--ink);}
+.inv-mv:disabled{opacity:.3;cursor:default;}
 @media(max-width:880px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.grid3{grid-template-columns:1fr}}
 
 /* Reglas genericas para cualquier tabla "table.grid" con columnas fijas (sticky) -- antes estaban
@@ -498,6 +501,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <input type="file" id="invImportFile" accept=".xlsx" style="display:none">
   </div>
   <span id="invImportMsg" class="updmsg">Importa el diccionario de conceptos ("Listas") y la asignación histórica ("Datos tango", columna INVERSION) desde tu Excel de inversiones. Solo agrega lo que falta, nunca pisa un concepto ya asignado acá.</span>
+  <datalist id="invConceptosList"></datalist>
   <div class="table-wrap" style="margin-top:12px"><table id="invDetalleTabla"></table></div>
   <div class="foot" id="invDetalleFoot"></div>
 </div>
@@ -3072,6 +3076,7 @@ async function guardarTodoEnSupabase(){
     guardarClave('INVERSION_CONCEPTOS',INVERSION_CONCEPTOS),
     guardarClave('INVERSION_CONCEPTO_ASIGNACION',INVERSION_CONCEPTO_ASIGNACION),
     guardarClave('INVERSION_DETALLE',INVERSION_DETALLE),
+    guardarClave('INVERSION_ORDEN',INVERSION_ORDEN),
   ]);
   return res.filter(r=>r&&!r.ok);
 }
@@ -3097,12 +3102,12 @@ function quitarCuentasPtoEliminadas(){
 }
 async function cargarTodoDesdeSupabase(){
   if(!sbClient) return false;
-  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd]=await Promise.all([
+  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo]=await Promise.all([
     cargarClave('DATA'),cargarClave('CONFIG_PTO'),cargarClave('PROJ_DATA'),cargarClave('OVERRIDES'),cargarClave('PROJ_OV'),
     cargarClave('PROY_CTRL'),cargarClave('PROY_CTRL_OC'),cargarClave('PROY_CTRL_PF'),cargarClave('PROY_CTRL_MANUAL'),cargarClave('CMV_AVISOS'),
     cargarClave('HIST_LOCK'),cargarClave('TC_COMPROBANTE_OVERRIDE'),cargarClave('APERTURA_DETALLE'),cargarClave('APERTURA_ORDEN'),cargarClave('APERTURA_PTO'),
     cargarClave('APERTURA_AUX2_DETALLE'),cargarClave('APERTURA_ORDEN_AUX0N'),cargarClave('APERTURA_ESTRUCTURA_TOTAL'),
-    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE')
+    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN')
   ]);
   let hubo=false;
   if(d&&d.grupos){ DATA.grupos=d.grupos; DATA.meses=completarMeses(d.meses||DATA.meses); hubo=true; }
@@ -3136,6 +3141,7 @@ async function cargarTodoDesdeSupabase(){
   if(invc&&invc.length){ INVERSION_CONCEPTOS=invc; hubo=true; }
   if(invca){ Object.assign(INVERSION_CONCEPTO_ASIGNACION,invca); hubo=true; }
   if(invd&&invd.length){ INVERSION_DETALLE=invd; hubo=true; }
+  if(Array.isArray(invo)){ INVERSION_ORDEN=invo; hubo=true; }
   return hubo; // false = todavia no hay nada guardado, se queda con el historico de muestra embebido
 }
 
@@ -3639,46 +3645,100 @@ window.agregarConceptoInversion=agregarConceptoInversion;
    el diccionario de conceptos ("Listas") y la asignaci\u00F3n hist\u00F3rica ("Datos tango", columna
    "INVERSION") desde el mismo archivo que ella arma a mano. Solo agrega lo que falta -- nunca
    pisa un concepto ya asignado a mano ac\u00E1 adentro. */
+/* Normaliza el numero de comprobante para poder comparar el del Excel de Micaela con el de Tango:
+   el Excel lo trae con ceros adelante ("0000000000058" vs "58") y, cuando la celda tiene formato fecha,
+   convierte el numero en una fecha (844 -> 23/04/1902): se vuelve al numero de serie de Excel. */
+function invNroNorm(v){
+  if(v instanceof Date) return String(Math.round((v.getTime()-Date.UTC(1899,11,30))/86400000));
+  if(typeof v==="number") return String(v);
+  const s=String(v==null?"":v).trim();
+  return /^\d+$/.test(s)?(s.replace(/^0+/,"")||"0"):s;
+}
+/* Cruza las filas del Excel con el detalle M) INVERSIONES de la app (nunca al reves: solo se asigna a
+   transacciones que existen). Nivel 1: tipo + nro normalizado + cuenta + fecha. Nivel 2 (solo si el 1 no
+   encontro nada): tipo + nro + fecha + mismo importe (|dif|<1), sin mirar la cuenta, y solo si todas las filas
+   candidatas dicen el mismo concepto -- sirve para cuando la cuenta se recodifico en Tango. */
+function invMatchExcel(filas,detalle){
+  const SEP="␟", k1=new Map(), k2=new Map();
+  filas.forEach(e=>{
+    const a=e.t+SEP+e.n+SEP+e.c+SEP+e.f; if(!k1.has(a)) k1.set(a,e.concepto);
+    const b=e.t+SEP+e.n+SEP+e.f; if(!k2.has(b)) k2.set(b,[]); k2.get(b).push(e);
+  });
+  const out=[];
+  detalle.forEach(d=>{
+    const f=(String(d.clave).split(SEP)[3])||"", n=invNroNorm(d.comprobante);
+    let c=k1.get(d.tipoComprobante+SEP+n+SEP+d.cuenta+SEP+f), nivel=1;
+    if(!c){
+      const cand=(k2.get(d.tipoComprobante+SEP+n+SEP+f)||[]).filter(e=>e.imp!=null&&Math.abs(e.imp-(d.ars||0))<1);
+      const set=new Set(cand.map(e=>e.concepto));
+      if(set.size===1){ c=[...set][0]; nivel=2; }
+    }
+    if(c) out.push({clave:d.clave,concepto:c,nivel});
+  });
+  return out;
+}
+/* Aplica en memoria el Excel de inversiones (hojas "Listas" y "Datos tango", columna INVERSION): suma conceptos
+   al diccionario y asigna concepto a las transacciones que todavia no tienen uno -- nunca pisa lo ya asignado. */
+function aplicarImportInversiones(wb){
+  const st={nConceptos:0,nAsignados:0,nPorImporte:0,yaAsignadas:0,sinConcepto:0,filasExcel:0,legacy:false};
+  const addConcepto=v=>{ if(v&&!INVERSION_CONCEPTOS.some(c=>c.toUpperCase()===v.toUpperCase())){ INVERSION_CONCEPTOS.push(v); st.nConceptos++; } };
+  if(wb.SheetNames.includes("Listas")){
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets["Listas"],{header:1,raw:true});
+    rows.forEach(r=>addConcepto((r&&r[0]!=null)?String(r[0]).trim():""));
+  }
+  if(wb.SheetNames.includes("Datos tango")){
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets["Datos tango"],{header:1,raw:true});
+    let cols=null;
+    for(let i=0;i<rows.length&&!cols;i++){
+      const r=rows[i]||[]; const idx=r.findIndex(c=>String(c||"").trim()==="Tipo comprobante");
+      if(idx<0) continue;
+      cols={}; r.forEach((c,j)=>cols[String(c||"").trim()]=j);
+      if(cols["INVERSION"]==null) cols=null; // encabezado sin la columna que necesitamos: seguir buscando
+      else { rows.splice(0,i+1); } // deja solo las filas de datos, despues del encabezado encontrado
+    }
+    if(cols){
+      const filas=[], iImp=cols["Saldo (CTE)"];
+      rows.forEach(r=>{
+        if(!r) return;
+        const concepto=(r[cols["INVERSION"]]!=null?String(r[cols["INVERSION"]]).trim():"");
+        if(!concepto) return;
+        const fecha=parseFechaCell(r[cols["Fecha de emisión"]]); if(!fecha) return;
+        const dstr=fecha.getUTCFullYear()+"-"+String(fecha.getUTCMonth()+1).padStart(2,"0")+"-"+String(fecha.getUTCDate()).padStart(2,"0");
+        const rawNro=r[cols["Nro. comprobante"]];
+        filas.push({t:String(r[cols["Tipo comprobante"]]||"").trim(), n:invNroNorm(rawNro), nRaw:String(rawNro==null?"":rawNro).trim(),
+          c:String(r[cols["Cód. cuenta"]]||"").trim(), f:dstr, concepto, imp:(iImp!=null&&r[iImp]!=null&&r[iImp]!=="")?(+r[iImp]||0):null});
+        addConcepto(concepto);
+      });
+      st.filasExcel=filas.length;
+      if(INVERSION_DETALLE.length){
+        const asign=invMatchExcel(filas,INVERSION_DETALLE), conc=new Set(asign.map(a=>a.clave));
+        asign.forEach(a=>{
+          if(INVERSION_CONCEPTO_ASIGNACION[a.clave]){ st.yaAsignadas++; return; }
+          INVERSION_CONCEPTO_ASIGNACION[a.clave]=a.concepto; st.nAsignados++; if(a.nivel===2) st.nPorImporte++;
+        });
+        st.sinConcepto=INVERSION_DETALLE.filter(d=>!conc.has(d.clave)).length;
+      } else { // todavia no hay crudo cargado: no se puede cruzar, se guarda tal cual viene (como antes)
+        st.legacy=true;
+        filas.forEach(e=>{ const clave=claveInversion(e.t,e.nRaw,e.c,e.f); if(!INVERSION_CONCEPTO_ASIGNACION[clave]){ INVERSION_CONCEPTO_ASIGNACION[clave]=e.concepto; st.nAsignados++; } });
+      }
+    }
+  }
+  INVERSION_CONCEPTOS.sort();
+  return st;
+}
 async function onImportarDetalleInversiones(file){
   const msgEl=document.getElementById("invImportMsg");
   msgEl.className="updmsg"; msgEl.textContent="Leyendo archivo...";
   try{
     const buf=await file.arrayBuffer();
     const wb=XLSX.read(buf,{type:"array",cellDates:true});
-    let nConceptos=0, nAsignados=0;
-    if(wb.SheetNames.includes("Listas")){
-      const rows=XLSX.utils.sheet_to_json(wb.Sheets["Listas"],{header:1,raw:true});
-      rows.forEach(r=>{ const v=(r&&r[0]!=null)?String(r[0]).trim():""; if(v&&!INVERSION_CONCEPTOS.some(c=>c.toUpperCase()===v.toUpperCase())){ INVERSION_CONCEPTOS.push(v); nConceptos++; } });
-    }
-    if(wb.SheetNames.includes("Datos tango")){
-      const rows=XLSX.utils.sheet_to_json(wb.Sheets["Datos tango"],{header:1,raw:true});
-      let cols=null;
-      for(let i=0;i<rows.length&&!cols;i++){
-        const r=rows[i]||[]; const idx=r.findIndex(c=>String(c||"").trim()==="Tipo comprobante");
-        if(idx<0) continue;
-        cols={}; r.forEach((c,j)=>cols[String(c||"").trim()]=j);
-        if(cols["INVERSION"]==null) cols=null; // encabezado sin la columna que necesitamos: seguir buscando
-        else { rows.splice(0,i+1); } // deja solo las filas de datos, despues del encabezado encontrado
-      }
-      if(cols){
-        rows.forEach(r=>{
-          if(!r) return;
-          const concepto=(r[cols["INVERSION"]]!=null?String(r[cols["INVERSION"]]).trim():"");
-          if(!concepto) return;
-          const tipoComp=String(r[cols["Tipo comprobante"]]||"").trim(), nroComp=String(r[cols["Nro. comprobante"]]||"").trim(), cuenta=String(r[cols["C\u00F3d. cuenta"]]||"").trim();
-          const fecha=parseFechaCell(r[cols["Fecha de emisi\u00F3n"]]); if(!fecha) return;
-          const dstr=fecha.getUTCFullYear()+"-"+String(fecha.getUTCMonth()+1).padStart(2,"0")+"-"+String(fecha.getUTCDate()).padStart(2,"0");
-          const clave=claveInversion(tipoComp,nroComp,cuenta,dstr);
-          if(!INVERSION_CONCEPTO_ASIGNACION[clave]){ INVERSION_CONCEPTO_ASIGNACION[clave]=concepto; nAsignados++; }
-          if(!INVERSION_CONCEPTOS.some(c=>c.toUpperCase()===concepto.toUpperCase())){ INVERSION_CONCEPTOS.push(concepto); nConceptos++; }
-        });
-      }
-    }
-    INVERSION_CONCEPTOS.sort();
+    const st=aplicarImportInversiones(wb);
     await Promise.all([guardarClave('INVERSION_CONCEPTOS',INVERSION_CONCEPTOS),guardarClave('INVERSION_CONCEPTO_ASIGNACION',INVERSION_CONCEPTO_ASIGNACION)]);
     renderInversiones();
     msgEl.className="updmsg ok";
-    msgEl.textContent="OK: "+nConceptos+" concepto(s) nuevo(s) y "+nAsignados+" asignaci\u00F3n(es) nueva(s) importadas. Guardado en Supabase.";
+    msgEl.textContent=st.legacy
+      ? "OK: "+st.nConceptos+" concepto(s) nuevo(s) y "+st.nAsignados+" asignación(es) guardadas. Todavía no hay crudo cargado: cargá el crudo y volvé a importar para cruzarlas con las transacciones. Guardado en Supabase."
+      : "OK: "+st.nConceptos+" concepto(s) nuevo(s) y "+st.nAsignados+" asignación(es) nueva(s)"+(st.nPorImporte?" ("+st.nPorImporte+" cruzadas por importe, con otra cuenta)":"")+". "+st.yaAsignadas+" ya estaban asignadas. "+st.sinConcepto+" transacción(es) sin concepto en el Excel. Guardado en Supabase.";
   }catch(e){
     msgEl.className="updmsg err"; msgEl.textContent="Error procesando el archivo: "+e.message;
     console.error(e);
@@ -3692,13 +3752,12 @@ window.onImportarDetalleInversiones=onImportarDetalleInversiones;
     inp.addEventListener("change",ev=>{const file=ev.target.files[0];if(file)onImportarDetalleInversiones(file);ev.target.value="";});
   }
 })();
-function opcionesConceptoHTML(actual){
-  return [""].concat(INVERSION_CONCEPTOS).map(c=>`<option value="${esc(c)}"${c===actual?" selected":""}>${c?esc(c):"(sin asignar)"}</option>`).join("");
-}
 /* Moneda de la solapa Inversiones: mismas 4 opciones e indices que el selector del EERR (0=ARS, 1=USD oficial,
    2=USD billete, 3=AXI). Los ajustes guardan [ars,usdOfic,usdBill,axi] y el detalle {ars,usdOfic,usdBill,axi},
    asi que cambiar de moneda no recalcula nada ni requiere recargar el crudo. */
 const INV_CUR_LBL=["ARS","USD Oficial","USD Billete","AXI"], INV_CUR_KEY=["ars","usdOfic","usdBill","axi"];
+const INV_CUR_SIGNO=["$","US$","US$","$"]; // AXI es pesos ajustados por inflacion
+function invFmt(v,ci){ const r=Math.round(v||0); return (r<0?"-":"")+(INV_CUR_SIGNO[ci]||"$")+" "+fmt(Math.abs(r)); }
 function invCurIdx(){ const e=document.getElementById("invCur"); const v=e?+e.value:0; return (v>=0&&v<=3)?v:0; }
 (function(){ const e=document.getElementById("invCur"); if(e) e.addEventListener("change",()=>renderInversiones()); })();
 function mesesConAjusteOInversion(){
@@ -3707,6 +3766,44 @@ function mesesConAjusteOInversion(){
   INVERSION_DETALLE.forEach(d=>set.add(d.mes));
   return [...set].sort();
 }
+/* Orden manual de los renglones del Resumen por concepto (se guarda en eerr_estado: INVERSION_ORDEN).
+   Los conceptos que no estan en la lista van al final por orden alfabetico y "(sin asignar)" siempre ultimo. */
+const INV_SIN_ASIGNAR="(sin asignar)";
+let INVERSION_ORDEN=[];
+function conceptosOrdenados(lista){
+  const pos=c=>{ const i=INVERSION_ORDEN.indexOf(c); return i<0?Infinity:i; };
+  const base=lista.filter(c=>c!==INV_SIN_ASIGNAR).sort((a,b)=>{ const pa=pos(a),pb=pos(b); return pa===pb?(a<b?-1:a>b?1:0):pa-pb; });
+  return lista.includes(INV_SIN_ASIGNAR)?base.concat([INV_SIN_ASIGNAR]):base;
+}
+function moverConceptoInversion(c,dir){
+  const presentes=conceptosOrdenados([...new Set(INVERSION_DETALLE.map(d=>conceptoDe(d.clave)).filter(Boolean))]);
+  const i=presentes.indexOf(c), j=i+dir;
+  if(i<0||j<0||j>=presentes.length) return;
+  [presentes[i],presentes[j]]=[presentes[j],presentes[i]];
+  INVERSION_ORDEN=presentes.concat(INVERSION_ORDEN.filter(x=>!presentes.includes(x)));
+  guardarClave('INVERSION_ORDEN',INVERSION_ORDEN);
+  renderInversionResumenTabla();
+}
+window.moverConceptoInversion=moverConceptoInversion;
+/* Buscador de concepto (input + datalist, como el autocompletar de Excel): al entrar al campo se vacia para que la
+   lista muestre todo y se pueda escribir una letra; si no se elige nada, vuelve el valor anterior. Solo se aceptan
+   conceptos del diccionario (cerrado a proposito, para no duplicar el mismo tipo de inversion con nombres distintos). */
+function invConceptoFocus(el){ el.dataset.prev=el.value; el.placeholder=el.value||INV_SIN_ASIGNAR; el.value=""; }
+function invConceptoBlur(el){ if(el.value==="") el.value=el.dataset.prev||""; el.placeholder=INV_SIN_ASIGNAR; }
+function invConceptoCambio(el){
+  const clave=el.dataset.clave, prev=el.dataset.prev||"", v=el.value.trim(), up=v.toUpperCase();
+  if(v===""){ el.value=prev; return; }
+  if(up===INV_SIN_ASIGNAR.toUpperCase()){ asignarConceptoInversion(clave,""); return; }
+  let m=INVERSION_CONCEPTOS.find(c=>c.toUpperCase()===up);
+  if(!m){
+    const empieza=INVERSION_CONCEPTOS.filter(c=>c.toUpperCase().startsWith(up));
+    const contiene=INVERSION_CONCEPTOS.filter(c=>c.toUpperCase().includes(up));
+    if(empieza.length===1) m=empieza[0]; else if(!empieza.length&&contiene.length===1) m=contiene[0];
+  }
+  if(!m){ alert("No hay un concepto que coincida con \u201C"+v+"\u201D (o hay m\u00E1s de uno). Eleg\u00ED uno de la lista, o agregalo arriba con \u00ABAgregar concepto\u00BB."); el.value=prev; return; }
+  asignarConceptoInversion(clave,m);
+}
+window.invConceptoFocus=invConceptoFocus; window.invConceptoBlur=invConceptoBlur; window.invConceptoCambio=invConceptoCambio;
 function renderInversionReclasifTabla(){
   const meses=mesesConAjusteOInversion();
   const codigos=Object.keys(AJUSTE_INVERSION.detalle||{}).sort();
@@ -3715,8 +3812,8 @@ function renderInversionReclasifTabla(){
   let rows="", totGeneral=0;
   codigos.forEach(cod=>{
     const d=AJUSTE_INVERSION.detalle[cod];
-    const cells=meses.map(m=>{ const v=d.porMes[m]?(d.porMes[m][ci]||0):0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?fmt(v):"\u2013"}</td>`; }).join("");
-    rows+=`<tr><td class="fz fz1">${esc(cod)} <span class="chip">${esc(d.origen)}</span></td>${cells}<td class="fzr${signoCls(d.total[ci]||0)}" style="text-align:right"><b>${fmt(d.total[ci]||0)}</b></td></tr>`;
+    const cells=meses.map(m=>{ const v=d.porMes[m]?(d.porMes[m][ci]||0):0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"\u2013"}</td>`; }).join("");
+    rows+=`<tr><td class="fz fz1">${esc(cod)} <span class="chip">${esc(d.origen)}</span></td>${cells}<td class="fzr${signoCls(d.total[ci]||0)}" style="text-align:right"><b>${invFmt(d.total[ci]||0,ci)}</b></td></tr>`;
     totGeneral+=(d.total[ci]||0);
   });
   const tabla=document.getElementById("invReclasifTabla"); if(!tabla) return;
@@ -3724,14 +3821,16 @@ function renderInversionReclasifTabla(){
   tabla.innerHTML=codigos.length
     ? `<thead><tr><th class="fz fz1">C\u00F3digo</th>${monthHdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`
     : `<tbody><tr><td class="mut" style="padding:16px">Sin reclasificaciones en el per\u00EDodo cargado.</td></tr></tbody>`;
-  document.getElementById("invReclasifFoot").innerHTML=codigos.length?"Total reclasificado a Inversi\u00F3n: <b>"+fmt(totGeneral)+"</b> "+cl+" (se rest\u00F3 de Ventas/CMV/Costo Alquiler M\u00F3dulo, seg\u00FAn corresponda).":"";
+  document.getElementById("invReclasifFoot").innerHTML=codigos.length?"Total reclasificado a Inversi\u00F3n: <b>"+invFmt(totGeneral,ci)+"</b> ("+cl+"; se rest\u00F3 de Ventas/CMV/Costo Alquiler M\u00F3dulo, seg\u00FAn corresponda).":"";
 }
 function renderInversionDetalleTabla(){
   const ci=invCurIdx();
   const filas=INVERSION_DETALLE.slice().sort((a,b)=>a.mes<b.mes?1:a.mes>b.mes?-1:0).map(d=>{
     const actual=conceptoDe(d.clave);
-    return `<tr${actual?"":' class="neg"'}><td>${mesLabel(d.mes)}</td><td>${esc(d.tipoComprobante)} ${esc(d.comprobante)}</td><td>${esc(d.descCuenta)}</td><td>${esc(d.leyenda)}</td><td style="text-align:right">${fmt(d[INV_CUR_KEY[ci]]||0)}</td><td><select onchange="asignarConceptoInversion('${esc(d.clave)}',this.value)">${opcionesConceptoHTML(actual)}</select></td></tr>`;
+    return `<tr${actual?"":' class="neg"'}><td>${mesLabel(d.mes)}</td><td>${esc(d.tipoComprobante)} ${esc(d.comprobante)}</td><td>${esc(d.descCuenta)}</td><td>${esc(d.leyenda)}</td><td style="text-align:right">${invFmt(d[INV_CUR_KEY[ci]]||0,ci)}</td><td><input class="inv-concepto" list="invConceptosList" autocomplete="off" value="${esc(actual)}" placeholder="(sin asignar)" data-clave="${esc(d.clave)}" onfocus="invConceptoFocus(this)" onblur="invConceptoBlur(this)" onchange="invConceptoCambio(this)"></td></tr>`;
   }).join("");
+  const dl=document.getElementById("invConceptosList");
+  if(dl) dl.innerHTML=["(sin asignar)"].concat(INVERSION_CONCEPTOS).map(c=>`<option value="${esc(c)}"></option>`).join("");
   const tabla=document.getElementById("invDetalleTabla"); if(!tabla) return;
   tabla.className="grid";
   tabla.innerHTML=INVERSION_DETALLE.length
@@ -3749,12 +3848,15 @@ function renderInversionResumenTabla(){
     if(!porConcepto[c]) porConcepto[c]={};
     porConcepto[c][d.mes]=(porConcepto[c][d.mes]||0)+(d[INV_CUR_KEY[ci]]||0);
   });
-  const conceptos=Object.keys(porConcepto).sort();
+  const conceptos=conceptosOrdenados(Object.keys(porConcepto));
   const monthHdr=meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("");
+  const movibles=conceptos.filter(c=>c!==INV_SIN_ASIGNAR);
   const rows=conceptos.map(c=>{
-    const cells=meses.map(m=>{ const v=porConcepto[c][m]||0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?fmt(v):"\u2013"}</td>`; }).join("");
+    const cells=meses.map(m=>{ const v=porConcepto[c][m]||0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"\u2013"}</td>`; }).join("");
     const total=meses.reduce((s,m)=>s+(porConcepto[c][m]||0),0);
-    return `<tr><td class="fz fz1">${esc(c)}</td>${cells}<td class="fzr${signoCls(total)}" style="text-align:right"><b>${fmt(total)}</b></td></tr>`;
+    const k=movibles.indexOf(c);
+    const mv=k<0?"":`<button class="inv-mv" title="Subir" data-c="${esc(c)}" data-d="-1" onclick="moverConceptoInversion(this.dataset.c,-1)"${k===0?" disabled":""}>\u25B2</button><button class="inv-mv" title="Bajar" data-c="${esc(c)}" data-d="1" onclick="moverConceptoInversion(this.dataset.c,1)"${k===movibles.length-1?" disabled":""}>\u25BC</button>`;
+    return `<tr><td class="fz fz1">${mv} ${esc(c)}</td>${cells}<td class="fzr${signoCls(total)}" style="text-align:right"><b>${invFmt(total,ci)}</b></td></tr>`;
   }).join("");
   const tabla=document.getElementById("invResumenTabla"); if(!tabla) return;
   tabla.className="grid";
