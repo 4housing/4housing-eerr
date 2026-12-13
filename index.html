@@ -3465,11 +3465,12 @@ const RECLASIF_INV_GRUPOS_VENTA_CMV=new Set(["A) VENTA","A) CMV VENTA"]);
 // las filas aux 04 de IF4346/IF4430 (526) son esa cuenta exacta, bajo B) COSTO ALQUILER MODULO.
 const RECLASIF_INV_ALQUILER_MODULO_CUENTA="52000011";
 // Bono Producción (aux 03, cuenta 55000011) de IF4346/IF4430: confirmado por Micaela (2026-12) que
-// también va a Inversión -- más simple reclasificarlo que dejarlo en Costo Alquiler Módulo. El resto
-// de los aux 03 de estos códigos (Sueldos: ya suele venir como M) INVERSIONES directo en el 02-EERR,
-// cuando no, queda ambiguo y no se toca; Impuestos y Tasas: no confirmado, se deja como esta) sigue
+// también va a Inversión -- más simple reclasificarlo que dejarlo en Costo Alquiler Módulo. Impuestos y
+// Tasas (cuenta 57000003): Micaela pidió incluirlo si la regla era simple (2026-12-13); en el crudo
+// tiene una sola fila (IF4346, dic-25, ~ARS 429). El resto de los aux 03 de estos códigos (Sueldos: ya
+// suele venir como M) INVERSIONES directo en el 02-EERR, cuando no, queda ambiguo y no se toca) sigue
 // sin tocarse.
-const RECLASIF_INV_ALQUILER_MODULO_CUENTA_BONO="55000011";
+const RECLASIF_INV_ALQUILER_MODULO_CUENTAS_AUX03=new Set(["55000011","57000003"]);
 function calcularAjusteInversionReclasif(rows){
   const S=s=>(s==null?"":(""+s).trim());
   const N=x=>{const v=typeof x==="number"?x:parseFloat(x);return isNaN(v)?0:v;};
@@ -3490,7 +3491,7 @@ function calcularAjusteInversionReclasif(rows){
       // aux 03: el c\u00F3digo de proyecto est\u00E1 en "Auxiliar" (col. 2) tal cual, ej. "PL0030".
       const cod=S(r[2]);
       if(RECLASIF_INV_VENTA_CMV.has(cod)){ aplica=true; codigo=cod; }
-      else if(RECLASIF_INV_ALQUILER_MODULO.has(cod)&&S(r[8])===RECLASIF_INV_ALQUILER_MODULO_CUENTA_BONO){ aplica=true; codigo=cod; grupoEsperado="B) COSTO ALQUILER MODULO"; }
+      else if(RECLASIF_INV_ALQUILER_MODULO.has(cod)&&RECLASIF_INV_ALQUILER_MODULO_CUENTAS_AUX03.has(S(r[8]))){ aplica=true; codigo=cod; grupoEsperado="B) COSTO ALQUILER MODULO"; }
     } else if(tipoAux==="04 - CONTENEDOR/MODULO"){
       // aux 04: "Auxiliar" (col. 2) es un slot interno rotativo (ej. "A00007"), NO el c\u00F3digo del
       // m\u00F3dulo -- el c\u00F3digo real est\u00E1 al principio de "Desc. auxiliar" (col. 3), ej.
