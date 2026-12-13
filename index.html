@@ -3121,7 +3121,7 @@ async function cargarTodoDesdeSupabase(){
     cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN')
   ]);
   let hubo=false;
-  if(d&&d.grupos){ DATA.grupos=d.grupos; DATA.meses=completarMeses(d.meses||DATA.meses); hubo=true; }
+  if(d&&d.grupos){ DATA.grupos=d.grupos; DATA.meses=completarMeses(d.meses||DATA.meses); unificarGrupoInversiones(); hubo=true; }
   if(cp&&cp.length){ CONFIG_PTO.length=0; cp.forEach(c=>CONFIG_PTO.push(c)); hubo=true; }
   if(pd){ Object.assign(PROJ_DATA,pd); PROJ_DATA.meses=completarMeses(PROJ_DATA.meses); hubo=true; }
   if(ov){ Object.assign(OVERRIDES,ov); hubo=true; }
@@ -3548,9 +3548,27 @@ function calcularAjusteInversionReclasif(rows){
   }
   return {movimientos, detalle};
 }
+/* M) INVERSIONES es un solo grupo (GRUPO_MOVIM: GASTOS). Antes, al reclasificar una VENTA (movim INGRESOS) se creaba un
+   segundo "M) INVERSIONES" con movim INGRESOS, y el EERR mostraba dos filas con el mismo nombre. Esta funcion junta
+   todas las entradas de ese grupo en la de GASTOS (suma mes a mes; el total no cambia) y tambien limpia lo ya guardado. */
+function unificarGrupoInversiones(){
+  const todos=DATA.grupos.filter(g=>g.grupo==="M) INVERSIONES");
+  if(todos.length<2) return;
+  const base=todos.find(g=>g.movim==="GASTOS")||todos[0];
+  todos.forEach(g=>{
+    if(g===base) return;
+    Object.keys(g.serie).forEach(m=>{
+      const v=g.serie[m], b=base.serie[m]?base.serie[m].slice():[0,0,0,0];
+      for(let k=0;k<4;k++) b[k]+=(+v[k]||0);
+      base.serie[m]=b;
+    });
+  });
+  DATA.grupos=DATA.grupos.filter(g=>g.grupo!=="M) INVERSIONES"||g===base);
+}
 let AJUSTE_INVERSION={movimientos:{},detalle:{}}; // reclasificado vigente (meses bloqueados conservados + meses del ultimo crudo, ver mergeAjusteInversion), para la solapa Inversiones
 function aplicarAjusteInversionReclasif(ajuste){
   AJUSTE_INVERSION=ajuste;
+  unificarGrupoInversiones(); // limpia el duplicado que pudo quedar guardado de cargas anteriores
   const buscar=(grupo,movim)=>DATA.grupos.find(g=>g.grupo===grupo&&g.movim===movim);
   Object.keys(ajuste.movimientos).forEach(grupo=>{
     const movim=GRUPO_MOVIM[grupo]||"GASTOS";
@@ -3564,8 +3582,8 @@ function aplicarAjusteInversionReclasif(ajuste){
         v[0]-=ars; v[1]-=usdOfic; v[2]-=usdBill; v[3]-=axi;
         gOrig.serie[ym]=v;
       }
-      let gInv=buscar("M) INVERSIONES",movim);
-      if(!gInv){ gInv={grupo:"M) INVERSIONES",movim,serie:{}}; DATA.grupos.push(gInv); }
+      let gInv=buscar("M) INVERSIONES","GASTOS"); // siempre el mismo grupo, venga de una venta o de un costo
+      if(!gInv){ gInv={grupo:"M) INVERSIONES",movim:"GASTOS",serie:{}}; DATA.grupos.push(gInv); }
       const base=gInv.serie[ym]?gInv.serie[ym].slice():[0,0,0,0];
       base[0]+=ars; base[1]+=usdOfic; base[2]+=usdBill; base[3]+=axi;
       gInv.serie[ym]=base;
