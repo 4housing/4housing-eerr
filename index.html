@@ -490,6 +490,9 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="ctl"><label for="invCur">Moneda</label><select id="invCur">
       <option value="0">Pesos (ARS)</option><option value="1">USD Oficial</option>
       <option value="2">USD Billete</option><option value="3">Ajustado x inflación (AXI)</option></select></div>
+    <div class="ctl"><label for="invDesde">Desde</label><select id="invDesde"></select></div>
+    <div class="ctl"><label for="invHasta">Hasta</label><select id="invHasta"></select></div>
+    <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="invRangoTodo()">Todo el período</button></div>
   </div>
   <h3>Resumen mensual de inversiones</h3>
   <div class="table-wrap"><table id="invMensualTabla"></table></div>
@@ -3778,6 +3781,30 @@ function mesesConAjusteOInversion(){
   INVERSION_DETALLE.forEach(d=>set.add(d.mes));
   return [...set].sort();
 }
+/* Rango de fechas de la solapa Inversiones (Desde / Hasta, por mes). null = sin limite (primer / ultimo mes disponible),
+   asi que al cargar un crudo con meses nuevos "Todo el periodo" sigue incluyendolos. Afecta a las 4 tablas. */
+let INV_RANGO={desde:null,hasta:null};
+function invEnRango(m){ return (!INV_RANGO.desde||m>=INV_RANGO.desde)&&(!INV_RANGO.hasta||m<=INV_RANGO.hasta); }
+function invMesesVisibles(){ return mesesConAjusteOInversion().filter(invEnRango); }
+function invPoblarRango(){
+  const todos=mesesConAjusteOInversion(), d=document.getElementById("invDesde"), h=document.getElementById("invHasta");
+  if(!d||!h) return;
+  // si el mes elegido ya no existe (otro crudo), vuelve a "sin limite"
+  if(INV_RANGO.desde&&!todos.includes(INV_RANGO.desde)) INV_RANGO.desde=null;
+  if(INV_RANGO.hasta&&!todos.includes(INV_RANGO.hasta)) INV_RANGO.hasta=null;
+  const opts=sel=>todos.map(m=>`<option value="${m}"${m===sel?" selected":""}>${mesLabel(m)}</option>`).join("");
+  d.innerHTML=opts(INV_RANGO.desde||todos[0]); h.innerHTML=opts(INV_RANGO.hasta||todos[todos.length-1]);
+}
+function invRangoCambio(){
+  const todos=mesesConAjusteOInversion(), d=document.getElementById("invDesde"), h=document.getElementById("invHasta");
+  let a=d.value, b=h.value;
+  if(a&&b&&a>b){ const t=a; a=b; b=t; } // si quedan invertidos, se acomodan
+  INV_RANGO.desde=(a&&a!==todos[0])?a:null; INV_RANGO.hasta=(b&&b!==todos[todos.length-1])?b:null;
+  renderInversiones();
+}
+function invRangoTodo(){ INV_RANGO={desde:null,hasta:null}; renderInversiones(); }
+window.invRangoTodo=invRangoTodo;
+(function(){ ["invDesde","invHasta"].forEach(id=>{ const e=document.getElementById(id); if(e) e.addEventListener("change",invRangoCambio); }); })();
 /* Orden manual de los renglones del Resumen por concepto (se guarda en eerr_estado: INVERSION_ORDEN).
    Los conceptos que no estan en la lista van al final por orden alfabetico y "(sin asignar)" siempre ultimo. */
 const INV_SIN_ASIGNAR="(sin asignar)";
@@ -3838,7 +3865,7 @@ function invTotalesMes(meses,ci){
 }
 function renderInversionMensualTabla(){
   const tabla=document.getElementById("invMensualTabla"); if(!tabla) return;
-  const meses=mesesConAjusteOInversion(), ci=invCurIdx(), cl=INV_CUR_LBL[ci];
+  const meses=invMesesVisibles(), ci=invCurIdx(), cl=INV_CUR_LBL[ci];
   const {tot,rec}=invTotalesMes(meses,ci);
   tabla.className="grid";
   if(!meses.length){ tabla.innerHTML=`<tbody><tr><td class="mut" style="padding:16px">Sin inversiones en el período cargado.</td></tr></tbody>`; document.getElementById("invMensualFoot").innerHTML=""; return; }
@@ -3851,7 +3878,7 @@ function renderInversionMensualTabla(){
   document.getElementById("invMensualFoot").innerHTML="Total invertido = fila <b>M) INVERSIONES</b> del EERR en "+cl+" (ya incluye lo reclasificado). «Registradas» es esa fila menos lo reclasificado.";
 }
 function renderInversionReclasifTabla(){
-  const meses=mesesConAjusteOInversion();
+  const meses=invMesesVisibles();
   const codigos=invOrdenReclasif(Object.keys(AJUSTE_INVERSION.detalle||{}));
   const ci=invCurIdx(), cl=INV_CUR_LBL[ci];
   const monthHdr=meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("");
@@ -3860,8 +3887,9 @@ function renderInversionReclasifTabla(){
     const d=AJUSTE_INVERSION.detalle[cod];
     const cells=meses.map(m=>{ const v=d.porMes[m]?(d.porMes[m][ci]||0):0; totMes[m]=(totMes[m]||0)+v; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"–"}</td>`; }).join("");
     const grp=INV_GRP_CORTO[d.origen]||d.origen;
-    rows+=`<tr><td class="fz fz1"><b>${esc(invNombreProyecto(cod,d))}</b><span class="inv-grp" title="${esc(d.origen)}">${esc(grp)}</span></td>${cells}<td class="fzr${signoCls(d.total[ci]||0)}" style="text-align:right"><b>${invFmt(d.total[ci]||0,ci)}</b></td></tr>`;
-    totGeneral+=(d.total[ci]||0);
+    const totCod=meses.reduce((a,m)=>a+(d.porMes[m]?(d.porMes[m][ci]||0):0),0); // total del rango elegido
+    rows+=`<tr><td class="fz fz1"><b>${esc(invNombreProyecto(cod,d))}</b><span class="inv-grp" title="${esc(d.origen)}">${esc(grp)}</span></td>${cells}<td class="fzr${signoCls(totCod)}" style="text-align:right"><b>${invFmt(totCod,ci)}</b></td></tr>`;
+    totGeneral+=totCod;
   });
   if(codigos.length){
     const cellsT=meses.map(m=>{ const v=totMes[m]||0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"–"}</td>`; }).join("");
@@ -3927,7 +3955,7 @@ function invQuitarFiltros(){ INV_COL_FILTRO={}; renderInversionDetalleTabla(); }
 window.openInvColFilter=openInvColFilter; window.invColFilterApply=invColFilterApply; window.invColFilterClear=invColFilterClear; window.invSoloSinAsignar=invSoloSinAsignar; window.invQuitarFiltros=invQuitarFiltros;
 function renderInversionDetalleTabla(){
   const ci=invCurIdx();
-  const visibles=INVERSION_DETALLE.filter(invFilaPasa);
+  const visibles=INVERSION_DETALLE.filter(d=>invEnRango(d.mes)&&invFilaPasa(d));
   const filas=visibles.slice().sort((a,b)=>a.mes<b.mes?1:a.mes>b.mes?-1:0).map(d=>{
     const actual=conceptoDe(d.clave);
     return `<tr${actual?"":' class="neg"'}><td>${mesLabel(d.mes)}</td><td>${esc(d.tipoComprobante)} ${esc(d.comprobante)}</td><td>${esc(d.descCuenta)}</td><td>${esc(d.leyenda)}</td><td style="text-align:right">${invFmt(d[INV_CUR_KEY[ci]]||0,ci)}</td><td><input class="inv-concepto" list="invConceptosList" autocomplete="off" value="${esc(actual)}" placeholder="(sin asignar)" data-clave="${esc(d.clave)}" onfocus="invConceptoFocus(this)" onblur="invConceptoBlur(this)" onchange="invConceptoCambio(this)"></td></tr>`;
@@ -3940,16 +3968,17 @@ function renderInversionDetalleTabla(){
     ? `<thead><tr>${invTh("Mes","mes")}${invTh("Comprobante","comp")}${invTh("Cuenta","cuenta")}${invTh("Leyenda","leyenda")}<th>Importe ${INV_CUR_LBL[ci]}</th>${invTh("Concepto","concepto")}</tr></thead><tbody>${filas||`<tr><td colspan="6" class="mut" style="padding:12px">Ninguna transacción coincide con los filtros.</td></tr>`}</tbody>`
     : `<tbody><tr><td class="mut" style="padding:16px">Sin transacciones M) Inversiones en el crudo cargado.</td></tr></tbody>`;
   const sinAsignar=INVERSION_DETALLE.filter(d=>!conceptoDe(d.clave)).length;
-  const hayFiltro=Object.keys(INV_COL_FILTRO).length>0;
+  const hayFiltro=Object.keys(INV_COL_FILTRO).length>0||!!INV_RANGO.desde||!!INV_RANGO.hasta;
   const qb=document.getElementById("invQuitarFiltrosBtn"); if(qb) qb.style.display=hayFiltro?"":"none";
   const base=INVERSION_DETALLE.length?(sinAsignar?`<span class="over">⚠ ${sinAsignar} transacción(es) sin concepto asignado.</span>`:"Todas las transacciones tienen concepto asignado."):"";
   document.getElementById("invDetalleFoot").innerHTML=base+(hayFiltro?` Mostrando <b>${visibles.length}</b> de ${INVERSION_DETALLE.length} (filtrado).`:"");
 }
 function renderInversionResumenTabla(){
   const ci=invCurIdx();
-  const meses=[...new Set(INVERSION_DETALLE.map(d=>d.mes))].sort();
+  const enRango=INVERSION_DETALLE.filter(d=>invEnRango(d.mes));
+  const meses=[...new Set(enRango.map(d=>d.mes))].sort();
   const porConcepto={};
-  INVERSION_DETALLE.forEach(d=>{
+  enRango.forEach(d=>{
     const c=conceptoDe(d.clave)||"(sin asignar)";
     if(!porConcepto[c]) porConcepto[c]={};
     porConcepto[c][d.mes]=(porConcepto[c][d.mes]||0)+(d[INV_CUR_KEY[ci]]||0);
@@ -3969,6 +3998,7 @@ function renderInversionResumenTabla(){
   tabla.innerHTML=conceptos.length?`<thead><tr><th class="fz fz1">Concepto</th>${monthHdr}<th class="fzr">Total ${INV_CUR_LBL[ci]}</th></tr></thead><tbody>${rows}</tbody>`:"";
 }
 function renderInversiones(){
+  invPoblarRango();
   renderInversionMensualTabla();
   renderInversionReclasifTabla();
   renderInversionDetalleTabla();
