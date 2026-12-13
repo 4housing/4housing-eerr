@@ -112,6 +112,9 @@ td.over,.over{color:var(--cost);font-weight:700;}td.under,.under{color:var(--inc
 #invDetalleTabla input.inv-concepto{padding:1px 6px;font-size:12px;border:1px solid var(--line);border-radius:6px;min-width:190px;background:#fff;color:var(--ink);}
 .inv-mv{border:1px solid var(--line);background:#fff;border-radius:4px;font-size:9px;line-height:1;padding:2px 5px;cursor:pointer;margin-right:2px;color:var(--ink);}
 .inv-mv:disabled{opacity:.3;cursor:default;}
+#invReclasifTabla th,#invReclasifTabla td,#invMensualTabla th,#invMensualTabla td{padding:3px 8px;font-size:12px;line-height:1.25;}
+#invReclasifTabla tr.inv-tot td,#invMensualTabla tr.inv-tot td{font-weight:800;border-top:2px solid var(--line);background:#F6F1E4;}
+#invReclasifTabla .inv-grp{font-size:10px;color:#9a9484;margin-left:6px;font-weight:400;}
 @media(max-width:880px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.grid3{grid-template-columns:1fr}}
 
 /* Reglas genericas para cualquier tabla "table.grid" con columnas fijas (sticky) -- antes estaban
@@ -488,7 +491,10 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
       <option value="0">Pesos (ARS)</option><option value="1">USD Oficial</option>
       <option value="2">USD Billete</option><option value="3">Ajustado x inflación (AXI)</option></select></div>
   </div>
-  <h3>Reclasificado a Inversión (por proyecto / módulo)</h3>
+  <h3>Resumen mensual de inversiones</h3>
+  <div class="table-wrap"><table id="invMensualTabla"></table></div>
+  <div class="foot" id="invMensualFoot"></div>
+  <h3 style="margin-top:24px">Reclasificado a Inversión (por proyecto / módulo)</h3>
   <div class="table-wrap"><table id="invReclasifTabla"></table></div>
   <div class="foot" id="invReclasifFoot"></div>
   <h3 style="margin-top:24px">Resumen por concepto</h3>
@@ -498,6 +504,8 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="ctl"><label for="invConceptoNuevo">Nuevo concepto</label><input type="text" id="invConceptoNuevo" style="min-width:220px"></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="agregarConceptoInversion()">Agregar concepto</button></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" id="invImportBtn">Importar detalle de Inversiones (Excel)</button></div>
+    <div class="ctl"><label>&nbsp;</label><button class="btn" id="invSoloSinBtn" onclick="invSoloSinAsignar()">Ver solo sin asignar</button></div>
+    <div class="ctl"><label>&nbsp;</label><button class="btn" id="invQuitarFiltrosBtn" onclick="invQuitarFiltros()" style="display:none">Quitar filtros</button></div>
     <input type="file" id="invImportFile" accept=".xlsx" style="display:none">
   </div>
   <span id="invImportMsg" class="updmsg">Importa el diccionario de conceptos ("Listas") y la asignación histórica ("Datos tango", columna INVERSION) desde tu Excel de inversiones. Solo agrega lo que falta, nunca pisa un concepto ya asignado acá.</span>
@@ -3528,7 +3536,9 @@ function calcularAjusteInversionReclasif(rows){
     if(!movimientos[grupo]) movimientos[grupo]={};
     if(!movimientos[grupo][ym]) movimientos[grupo][ym]=[0,0,0,0];
     const m=movimientos[grupo][ym]; m[0]+=ars; m[1]+=usdOfic; m[2]+=usdBill; m[3]+=axi;
-    if(!detalle[codigo]) detalle[codigo]={origen:grupo,porMes:{},total:[0,0,0,0]};
+    if(!detalle[codigo]) detalle[codigo]={origen:grupo,nombre:"",porMes:{},total:[0,0,0,0]};
+    // nombre completo del proyecto/modulo: "Desc. auxiliar" (col. 3) de las filas aux 03/04, ej. "PL0030 VDP"
+    if(!detalle[codigo].nombre&&S(r[3])) detalle[codigo].nombre=S(r[3]);
     if(!detalle[codigo].porMes[ym]) detalle[codigo].porMes[ym]=[0,0,0,0];
     const d=detalle[codigo].porMes[ym]; d[0]+=ars; d[1]+=usdOfic; d[2]+=usdBill; d[3]+=axi;
     const t=detalle[codigo].total; t[0]+=ars; t[1]+=usdOfic; t[2]+=usdBill; t[3]+=axi;
@@ -3583,7 +3593,7 @@ function mergeAjusteInversion(nuevo){
     const porMes=mezclar(dv&&dv.porMes,dn&&dn.porMes), ms=Object.keys(porMes);
     if(!ms.length) return;
     const total=[0,0,0,0]; ms.forEach(m=>porMes[m].forEach((x,i)=>{ total[i]+=x; }));
-    out.detalle[c]={origen:(dn||dv).origen,porMes,total};
+    out.detalle[c]={origen:(dn||dv).origen,nombre:(dn&&dn.nombre)||(dv&&dv.nombre)||"",porMes,total};
   });
   return out;
 }
@@ -3762,6 +3772,8 @@ function invCurIdx(){ const e=document.getElementById("invCur"); const v=e?+e.va
 (function(){ const e=document.getElementById("invCur"); if(e) e.addEventListener("change",()=>renderInversiones()); })();
 function mesesConAjusteOInversion(){
   const set=new Set();
+  // tambien los meses con M) INVERSIONES en el EERR (incluye los bloqueados, que no estan en INVERSION_DETALLE)
+  (DATA&&DATA.grupos||[]).forEach(g=>{ if(g.grupo==="M) INVERSIONES") Object.keys(g.serie||{}).forEach(m=>{ if(g.serie[m]&&g.serie[m].some(x=>x)) set.add(m); }); });
   Object.values(AJUSTE_INVERSION.detalle||{}).forEach(d=>Object.keys(d.porMes).forEach(m=>set.add(m)));
   INVERSION_DETALLE.forEach(d=>set.add(d.mes));
   return [...set].sort();
@@ -3804,28 +3816,119 @@ function invConceptoCambio(el){
   asignarConceptoInversion(clave,m);
 }
 window.invConceptoFocus=invConceptoFocus; window.invConceptoBlur=invConceptoBlur; window.invConceptoCambio=invConceptoCambio;
+/* Nombre completo del proyecto/modulo para la tabla "Reclasificado": el del crudo (se guarda en AJUSTE_INVERSION.detalle[c].nombre);
+   si el ajuste es anterior a esa columna, se usa el de PROJ_DATA.aperturas o, como ultimo recurso, el codigo solo. */
+const INV_RECLASIF_ORDEN=["IF4346","IF4430","IF4389","PL0030","PL0058","PL0072","PL0075","PL0105","PL0123"];
+const INV_GRP_CORTO={"A) CMV VENTA":"CMV","A) VENTA":"Venta","B) COSTO ALQUILER MODULO":"Alq. módulo"};
+function invNombreProyecto(cod,d){
+  let n=(d&&d.nombre)||"";
+  if(!n){ const ap=(typeof PROJ_DATA!=="undefined"&&PROJ_DATA.aperturas||[]).find(a=>a.codigo===cod); if(ap&&ap.desc) n=ap.desc; }
+  if(!n) return cod;
+  return n.toUpperCase().startsWith(cod.toUpperCase())?n:cod+" "+n;
+}
+function invOrdenReclasif(codigos){
+  const pos=c=>{ const i=INV_RECLASIF_ORDEN.indexOf(c); return i<0?Infinity:i; };
+  return codigos.slice().sort((a,b)=>{ const pa=pos(a),pb=pos(b); return pa===pb?(a<b?-1:a>b?1:0):pa-pb; });
+}
+function invTotalesMes(meses,ci){
+  // M) INVERSIONES del EERR (ya incluye lo reclasificado) en la moneda elegida, mismo signo que el resto de la solapa
+  const tot={}; (DATA&&DATA.grupos||[]).forEach(g=>{ if(g.grupo!=="M) INVERSIONES") return; meses.forEach(m=>{ const v=g.serie&&g.serie[m]; if(v) tot[m]=(tot[m]||0)+(+v[ci]||0); }); });
+  const rec={}; Object.values(AJUSTE_INVERSION.detalle||{}).forEach(d=>meses.forEach(m=>{ if(d.porMes[m]) rec[m]=(rec[m]||0)+(d.porMes[m][ci]||0); }));
+  return {tot,rec};
+}
+function renderInversionMensualTabla(){
+  const tabla=document.getElementById("invMensualTabla"); if(!tabla) return;
+  const meses=mesesConAjusteOInversion(), ci=invCurIdx(), cl=INV_CUR_LBL[ci];
+  const {tot,rec}=invTotalesMes(meses,ci);
+  tabla.className="grid";
+  if(!meses.length){ tabla.innerHTML=`<tbody><tr><td class="mut" style="padding:16px">Sin inversiones en el período cargado.</td></tr></tbody>`; document.getElementById("invMensualFoot").innerHTML=""; return; }
+  const celdas=f=>meses.map(m=>{ const v=f(m); return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"–"}</td>`; }).join("");
+  const sum=f=>meses.reduce((a,m)=>a+f(m),0);
+  const reg=m=>(tot[m]||0)-(rec[m]||0), rc=m=>rec[m]||0, tt=m=>tot[m]||0;
+  const fila=(lbl,f,cls)=>`<tr${cls?` class="${cls}"`:""}><td class="fz fz1">${lbl}</td>${celdas(f)}<td class="fzr${signoCls(sum(f))}" style="text-align:right"><b>${invFmt(sum(f),ci)}</b></td></tr>`;
+  tabla.innerHTML=`<thead><tr><th class="fz fz1">Concepto</th>${meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("")}<th class="fzr">Total ${cl}</th></tr></thead><tbody>`
+    +fila("Inversiones registradas (M) INVERSIONES)",reg)+fila("Reclasificado a Inversión",rc)+fila("Total invertido",tt,"inv-tot")+`</tbody>`;
+  document.getElementById("invMensualFoot").innerHTML="Total invertido = fila <b>M) INVERSIONES</b> del EERR en "+cl+" (ya incluye lo reclasificado). «Registradas» es esa fila menos lo reclasificado.";
+}
 function renderInversionReclasifTabla(){
   const meses=mesesConAjusteOInversion();
-  const codigos=Object.keys(AJUSTE_INVERSION.detalle||{}).sort();
+  const codigos=invOrdenReclasif(Object.keys(AJUSTE_INVERSION.detalle||{}));
   const ci=invCurIdx(), cl=INV_CUR_LBL[ci];
   const monthHdr=meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("");
-  let rows="", totGeneral=0;
+  let rows="", totGeneral=0; const totMes={};
   codigos.forEach(cod=>{
     const d=AJUSTE_INVERSION.detalle[cod];
-    const cells=meses.map(m=>{ const v=d.porMes[m]?(d.porMes[m][ci]||0):0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"\u2013"}</td>`; }).join("");
-    rows+=`<tr><td class="fz fz1">${esc(cod)} <span class="chip">${esc(d.origen)}</span></td>${cells}<td class="fzr${signoCls(d.total[ci]||0)}" style="text-align:right"><b>${invFmt(d.total[ci]||0,ci)}</b></td></tr>`;
+    const cells=meses.map(m=>{ const v=d.porMes[m]?(d.porMes[m][ci]||0):0; totMes[m]=(totMes[m]||0)+v; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"–"}</td>`; }).join("");
+    const grp=INV_GRP_CORTO[d.origen]||d.origen;
+    rows+=`<tr><td class="fz fz1"><b>${esc(invNombreProyecto(cod,d))}</b><span class="inv-grp" title="${esc(d.origen)}">${esc(grp)}</span></td>${cells}<td class="fzr${signoCls(d.total[ci]||0)}" style="text-align:right"><b>${invFmt(d.total[ci]||0,ci)}</b></td></tr>`;
     totGeneral+=(d.total[ci]||0);
   });
+  if(codigos.length){
+    const cellsT=meses.map(m=>{ const v=totMes[m]||0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"–"}</td>`; }).join("");
+    rows+=`<tr class="inv-tot"><td class="fz fz1">Total reclasificado</td>${cellsT}<td class="fzr${signoCls(totGeneral)}" style="text-align:right">${invFmt(totGeneral,ci)}</td></tr>`;
+  }
   const tabla=document.getElementById("invReclasifTabla"); if(!tabla) return;
   tabla.className="grid";
   tabla.innerHTML=codigos.length
-    ? `<thead><tr><th class="fz fz1">C\u00F3digo</th>${monthHdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`
-    : `<tbody><tr><td class="mut" style="padding:16px">Sin reclasificaciones en el per\u00EDodo cargado.</td></tr></tbody>`;
-  document.getElementById("invReclasifFoot").innerHTML=codigos.length?"Total reclasificado a Inversi\u00F3n: <b>"+invFmt(totGeneral,ci)+"</b> ("+cl+"; se rest\u00F3 de Ventas/CMV/Costo Alquiler M\u00F3dulo, seg\u00FAn corresponda).":"";
+    ? `<thead><tr><th class="fz fz1">Proyecto / módulo</th>${monthHdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`
+    : `<tbody><tr><td class="mut" style="padding:16px">Sin reclasificaciones en el período cargado.</td></tr></tbody>`;
+  document.getElementById("invReclasifFoot").innerHTML=codigos.length?"Total reclasificado a Inversión: <b>"+invFmt(totGeneral,ci)+"</b> ("+cl+"; se restó de Ventas/CMV/Costo Alquiler Módulo, según corresponda). El texto gris indica de qué línea del EERR salió.":"";
 }
+/* Filtros tipo Excel del detalle (mismo popup que Presupuesto / Control de módulos: buscador + tildes). INV_COL_FILTRO[col]
+   = valores permitidos; sin entrada = sin filtro. Solo afecta a esta tabla, no al resumen ni a los totales. */
+let INV_COL_FILTRO={};
+const INV_VACIO="(Vacío)";
+function invDetVal(d,col){
+  let v="";
+  if(col==="mes") v=mesLabel(d.mes);
+  else if(col==="comp") v=((d.tipoComprobante||"")+" "+(d.comprobante||"")).trim();
+  else if(col==="cuenta") v=d.descCuenta||"";
+  else if(col==="leyenda") v=d.leyenda||"";
+  else if(col==="concepto") v=conceptoDe(d.clave)||INV_SIN_ASIGNAR;
+  return v===""?INV_VACIO:v;
+}
+function invFilaPasa(d){ return Object.keys(INV_COL_FILTRO).every(col=>{ const a=INV_COL_FILTRO[col]; return !a||a.includes(invDetVal(d,col)); }); }
+function invTh(label,col){
+  const act=!!INV_COL_FILTRO[col];
+  return `<th style="white-space:nowrap">${esc(label)} <span class="ptofbtn" style="cursor:pointer;user-select:none" title="Filtrar (con buscador)" onclick="openInvColFilter('${col}',event)"><span style="font-size:9px;${act?"color:#1a7a3a;font-weight:900":"color:var(--muted)"}">▼</span></span></th>`;
+}
+function invValoresColumna(col){
+  const mapa=new Map(); INVERSION_DETALLE.forEach(d=>{ const v=invDetVal(d,col); if(!mapa.has(v)) mapa.set(v,d.mes); });
+  const vals=[...mapa.keys()];
+  if(col==="mes") vals.sort((a,b)=>(mapa.get(a)<mapa.get(b)?-1:mapa.get(a)>mapa.get(b)?1:0));
+  else vals.sort((a,b)=>a.localeCompare(b,"es",{numeric:true}));
+  return vals;
+}
+function openInvColFilter(col,ev){
+  ev.stopPropagation(); const btn=ev.currentTarget; closePtoColFilter();
+  const vals=invValoresColumna(col);
+  const sel=INV_COL_FILTRO[col]?new Set(INV_COL_FILTRO[col]):new Set(vals);
+  const item=v=>'<label class="ptofitem" data-v="'+esc(v)+'" style="display:flex;align-items:center;gap:6px;padding:3px 4px;cursor:pointer;font-size:12px"><input type="checkbox" class="ptofchk" value="'+esc(v)+'" '+(sel.has(v)?'checked':'')+'>'+esc(v)+'</label>';
+  const pop=document.createElement('div'); pop.id='ptoFilterPop';
+  pop.style.cssText='position:absolute;z-index:9999;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px;min-width:190px;max-width:340px;font-size:12.5px';
+  pop.innerHTML='<input type="text" placeholder="Buscar" oninput="ptoColFilterSearch(this.value)" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:7px;padding:6px 8px;margin-bottom:6px;font-size:12.5px">'
+    +'<label style="display:flex;align-items:center;gap:6px;padding:3px 4px;font-weight:700;border-bottom:1px solid var(--line);margin-bottom:4px;cursor:pointer"><input type="checkbox" '+(sel.size===vals.length?'checked':'')+' onchange="ptoColFilterToggleAll(this.checked)">(Seleccionar todo)</label>'
+    +'<div id="ptofList" style="max-height:260px;overflow:auto">'+vals.map(item).join('')+'</div>'
+    +'<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="flex:1;padding:6px" onclick="invColFilterApply(\''+col+'\')">Aplicar</button><button class="btn" style="flex:1;padding:6px" onclick="invColFilterClear(\''+col+'\')">Limpiar</button></div>';
+  document.body.appendChild(pop);
+  const r=btn.getBoundingClientRect(), vw=document.documentElement.clientWidth;
+  pop.style.top=(window.scrollY+r.bottom+4)+'px'; pop.style.left=(window.scrollX+Math.max(8,Math.min(r.left,vw-350)))+'px';
+  const q=pop.querySelector('input[type=text]'); if(q) q.focus();
+  setTimeout(()=>document.addEventListener('mousedown',ptoColFilterOutside,true),0);
+}
+function invColFilterApply(col){
+  const all=[...document.querySelectorAll('#ptofList .ptofchk')], vis=all.filter(c=>{ const it=c.closest('.ptofitem'); return it&&it.style.display!=='none'; }), chk=vis.filter(c=>c.checked).map(c=>c.value);
+  if(vis.length===all.length&&chk.length===all.length) delete INV_COL_FILTRO[col]; else INV_COL_FILTRO[col]=chk;
+  closePtoColFilter(); renderInversionDetalleTabla();
+}
+function invColFilterClear(col){ delete INV_COL_FILTRO[col]; closePtoColFilter(); renderInversionDetalleTabla(); }
+function invSoloSinAsignar(){ INV_COL_FILTRO={concepto:[INV_SIN_ASIGNAR]}; renderInversionDetalleTabla(); }
+function invQuitarFiltros(){ INV_COL_FILTRO={}; renderInversionDetalleTabla(); }
+window.openInvColFilter=openInvColFilter; window.invColFilterApply=invColFilterApply; window.invColFilterClear=invColFilterClear; window.invSoloSinAsignar=invSoloSinAsignar; window.invQuitarFiltros=invQuitarFiltros;
 function renderInversionDetalleTabla(){
   const ci=invCurIdx();
-  const filas=INVERSION_DETALLE.slice().sort((a,b)=>a.mes<b.mes?1:a.mes>b.mes?-1:0).map(d=>{
+  const visibles=INVERSION_DETALLE.filter(invFilaPasa);
+  const filas=visibles.slice().sort((a,b)=>a.mes<b.mes?1:a.mes>b.mes?-1:0).map(d=>{
     const actual=conceptoDe(d.clave);
     return `<tr${actual?"":' class="neg"'}><td>${mesLabel(d.mes)}</td><td>${esc(d.tipoComprobante)} ${esc(d.comprobante)}</td><td>${esc(d.descCuenta)}</td><td>${esc(d.leyenda)}</td><td style="text-align:right">${invFmt(d[INV_CUR_KEY[ci]]||0,ci)}</td><td><input class="inv-concepto" list="invConceptosList" autocomplete="off" value="${esc(actual)}" placeholder="(sin asignar)" data-clave="${esc(d.clave)}" onfocus="invConceptoFocus(this)" onblur="invConceptoBlur(this)" onchange="invConceptoCambio(this)"></td></tr>`;
   }).join("");
@@ -3834,10 +3937,13 @@ function renderInversionDetalleTabla(){
   const tabla=document.getElementById("invDetalleTabla"); if(!tabla) return;
   tabla.className="grid";
   tabla.innerHTML=INVERSION_DETALLE.length
-    ? `<thead><tr><th>Mes</th><th>Comprobante</th><th>Cuenta</th><th>Leyenda</th><th>Importe ${INV_CUR_LBL[ci]}</th><th>Concepto</th></tr></thead><tbody>${filas}</tbody>`
+    ? `<thead><tr>${invTh("Mes","mes")}${invTh("Comprobante","comp")}${invTh("Cuenta","cuenta")}${invTh("Leyenda","leyenda")}<th>Importe ${INV_CUR_LBL[ci]}</th>${invTh("Concepto","concepto")}</tr></thead><tbody>${filas||`<tr><td colspan="6" class="mut" style="padding:12px">Ninguna transacción coincide con los filtros.</td></tr>`}</tbody>`
     : `<tbody><tr><td class="mut" style="padding:16px">Sin transacciones M) Inversiones en el crudo cargado.</td></tr></tbody>`;
   const sinAsignar=INVERSION_DETALLE.filter(d=>!conceptoDe(d.clave)).length;
-  document.getElementById("invDetalleFoot").innerHTML=INVERSION_DETALLE.length?(sinAsignar?`<span class="over">\u26A0 ${sinAsignar} transacci\u00F3n(es) sin concepto asignar.</span>`:"Todas las transacciones tienen concepto asignado."):"";
+  const hayFiltro=Object.keys(INV_COL_FILTRO).length>0;
+  const qb=document.getElementById("invQuitarFiltrosBtn"); if(qb) qb.style.display=hayFiltro?"":"none";
+  const base=INVERSION_DETALLE.length?(sinAsignar?`<span class="over">⚠ ${sinAsignar} transacción(es) sin concepto asignado.</span>`:"Todas las transacciones tienen concepto asignado."):"";
+  document.getElementById("invDetalleFoot").innerHTML=base+(hayFiltro?` Mostrando <b>${visibles.length}</b> de ${INVERSION_DETALLE.length} (filtrado).`:"");
 }
 function renderInversionResumenTabla(){
   const ci=invCurIdx();
@@ -3863,6 +3969,7 @@ function renderInversionResumenTabla(){
   tabla.innerHTML=conceptos.length?`<thead><tr><th class="fz fz1">Concepto</th>${monthHdr}<th class="fzr">Total ${INV_CUR_LBL[ci]}</th></tr></thead><tbody>${rows}</tbody>`:"";
 }
 function renderInversiones(){
+  renderInversionMensualTabla();
   renderInversionReclasifTabla();
   renderInversionDetalleTabla();
   renderInversionResumenTabla();
