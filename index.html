@@ -6280,7 +6280,9 @@ const modMesMas=(y,k)=>{ const d=new Date(Date.UTC(+y.slice(0,4),+y.slice(5,7)-1
 function modCtrlCalcular(mes){
   const excl=/STOCK|^VENTA$|USO INTERNO|PERDIDO|MANTENIMIENTO|BIENES DE USO/i;
   const alq={}; Object.entries(MOD_MAESTRO.series||{}).forEach(([k,s])=>{ if(s.dep&&!excl.test(s.dep)) alq[k]=s; });
-  const ix=modIndice(), canon=k=>{ const sk=ix.s[k]; return sk||k; };
+  // Si en Tango se tipeó de más al final de la descripción adicional (ej. "CCLU 859485-2 1": 12 caracteres en vez de los 11 de
+  // un contenedor) y no figura tal cual, se busca por los primeros 11 caracteres para no partir un mismo módulo en dos filas.
+  const ix=modIndice(), canon=k=>{ const sk=ix.s[k]; if(sk) return sk; if(/^[A-Z]{4}\d{8}$/.test(k)){ const s2=ix.s[k.slice(0,11)]; if(s2) return s2; } return k; };
   const pedM={}, cubre={};
   Object.entries(MOD_PEDIDOS.ped||{}).forEach(([k,p])=>{ const c=canon(k);
     (p[mes]||[]).forEach(z=>{ (pedM[c]||(pedM[c]=[])).push(z); });
@@ -6317,7 +6319,8 @@ function modCtrlCalcular(mes){
     // sin la columna de pendiente (informe viejo) se sigue infiriendo por la factura del mes
     const sinDatoPend=ped.some(z=>pendDe(z)===null);
     if(a&&!fac.length&&!(cub.length&&!ped.length)&&!pedFacturado&&!pend.length&&(sinDatoPend||!ped.length)) dif.push("Alquilado sin factura"); // un pedido de varios meses se factura en el mes del pedido
-    if(fac.length&&!facNeta) dif.push("Factura del mes anulada con N/C (neto 0)");
+    // solo si hay una N/C: una factura en $0 (alquiler sin cargo) no está anulada
+    if(fac.length&&!facNeta&&fac.some(z=>/^N\/?C/i.test(z[3]))) dif.push("Factura del mes anulada con N/C (neto 0)");
     ped.filter(z=>pendDe(z)===null&&z[4]&&!/cumplid/i.test(z[4])&&!fac.length).forEach(z=>dif.push(`Pedido #${z[2]} ${z[4].toLowerCase()} sin facturar`));
     if(!a&&ped.length) dif.push("Pedido y no figura alquilado");
     if(!a&&fac.length) dif.push("Facturado y no figura alquilado");
