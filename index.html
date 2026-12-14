@@ -500,6 +500,9 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   <h3 style="margin-top:24px">Reclasificado a Inversión (por proyecto / módulo)</h3>
   <div class="table-wrap"><table id="invReclasifTabla"></table></div>
   <div class="foot" id="invReclasifFoot"></div>
+  <h3 style="margin-top:24px">Control de cuadre: Proyectos · CMV contra lo reclasificado</h3>
+  <div class="table-wrap"><table id="invCuadreTabla"></table></div>
+  <div class="foot" id="invCuadreFoot"></div>
   <h3 style="margin-top:24px">Resumen por concepto</h3>
   <div class="table-wrap"><table id="invResumenTabla"></table></div>
   <h3 style="margin-top:24px">Inversiones (M) INVERSIONES) — detalle renglón por renglón</h3>
@@ -3507,15 +3510,24 @@ function calcularAjusteInversionReclasif(rows){
     (k02[key]=k02[key]||new Set()).add(S(r[3]));
   }
   const grupoUnico=key=>{ const cl=k02[key]; return (cl&&cl.size===1)?[...cl][0]:null; };
+  /* Comprobantes MEZCLADOS (el 02-EERR los reparte en varios grupos, ej. el traspaso de mano de obra
+     "MO 4H": A) CMV VENTA +X y N) SUELDOS -X; o un asiento de consumibles donde otro proyecto ya va a
+     M) INVERSIONES). Para los proyectos de RECLASIF_INV_VENTA_CMV se resuelve con el MISMO criterio que
+     usa Proyectos\u00B7CMV (filasCMVLineaA: el subconjunto de renglones 03 que suma exacto el importe de la
+     linea A). Asi lo que se reclasifica y lo que muestra Proyectos\u00B7CMV salen de la misma regla y cuadran
+     por construccion. Si la clave no se puede partir por importe (cae al criterio viejo) NO se reclasifica:
+     queda visible en el Control de cuadre de la solapa Inversiones. */
+  const noResueltas=new Set();
+  const lineaA=filasCMVLineaA(rows,S,N,noResueltas);
   const movimientos={}, detalle={};
   for(let i=1;i<rows.length;i++){
     const r=rows[i]; if(!r||r.length<13) continue;
     const tipoAux=S(r[1]);
-    let aplica=false, grupoEsperado=null, codigo=null;
+    let aplica=false, grupoEsperado=null, codigo=null, viaVentaCmv=false;
     if(tipoAux==="03 - INSTRUCTIVO DE FABRICACION"){
       // aux 03: el c\u00F3digo de proyecto est\u00E1 en "Auxiliar" (col. 2) tal cual, ej. "PL0030".
       const cod=S(r[2]);
-      if(RECLASIF_INV_VENTA_CMV.has(cod)){ aplica=true; codigo=cod; }
+      if(RECLASIF_INV_VENTA_CMV.has(cod)){ aplica=true; codigo=cod; viaVentaCmv=true; }
       else if(RECLASIF_INV_ALQUILER_MODULO.has(cod)&&RECLASIF_INV_ALQUILER_MODULO_CUENTAS_AUX03.has(S(r[8]))){ aplica=true; codigo=cod; grupoEsperado="B) COSTO ALQUILER MODULO"; }
     } else if(tipoAux==="04 - CONTENEDOR/MODULO"){
       // aux 04: "Auxiliar" (col. 2) es un slot interno rotativo (ej. "A00007"), NO el c\u00F3digo del
@@ -3526,7 +3538,11 @@ function calcularAjusteInversionReclasif(rows){
     }
     if(!aplica) continue;
     const key=S(r[6])+"\u241F"+S(r[7])+"\u241F"+S(r[8]);
-    const grupo=grupoUnico(key);
+    let grupo=grupoUnico(key);
+    if(!grupo&&viaVentaCmv){
+      const lineasA=[...(k02[key]||[])].filter(c=>RECLASIF_INV_GRUPOS_VENTA_CMV.has(c));
+      if(lineasA.length===1&&lineaA.has(i)&&!noResueltas.has(i)) grupo=lineasA[0];
+    }
     if(!grupo) continue;
     if(grupoEsperado?grupo!==grupoEsperado:!RECLASIF_INV_GRUPOS_VENTA_CMV.has(grupo)) continue;
     const origen=S(r[0]), comprobante=S(r[7]);
@@ -3920,6 +3936,44 @@ function renderInversionReclasifTabla(){
     : `<tbody><tr><td class="mut" style="padding:16px">Sin reclasificaciones en el período cargado.</td></tr></tbody>`;
   document.getElementById("invReclasifFoot").innerHTML=codigos.length?"Total reclasificado a Inversión: <b>"+invFmt(totGeneral,ci)+"</b> ("+cl+"; se restó de Ventas/CMV/Costo Alquiler Módulo, según corresponda). El texto gris indica de qué línea del EERR salió.":"";
 }
+/* Control de cuadre (a pedido de Micaela, 2026-12): para los proyectos que van a Inversion desde Ventas/CMV, lo que
+   muestra Proyectos\u00B7CMV (renglones del proyecto en la linea A) tiene que ser IGUAL a lo reclasificado. Los dos
+   salen de la misma regla (filasCMVLineaA), asi que una diferencia es una senal real: un comprobante que no se pudo
+   partir por importe, o un mes bloqueado que se cargo con una regla anterior. Se compara en PESOS (sin conversion)
+   para que una diferencia nunca sea de tipo de cambio. */
+function invCuadreProyecto(ap,d){
+  const tabPM={}, recPM={};
+  if(ap) Object.values(ap.mov||{}).forEach(mv=>Object.keys(mv).forEach(m=>{ tabPM[m]=(tabPM[m]||0)+((mv[m]||[])[0]||0); }));
+  if(d) Object.keys(d.porMes||{}).forEach(m=>{ recPM[m]=(d.porMes[m]||[])[0]||0; });
+  let tab=0, rec=0; const difMes=[];
+  [...new Set([...Object.keys(tabPM),...Object.keys(recPM)])].sort().forEach(m=>{
+    const t=tabPM[m]||0, r=recPM[m]||0; tab+=t; rec+=r;
+    if(Math.abs(t-r)>=1) difMes.push([m,t-r]);
+  });
+  return {tab,rec,dif:tab-rec,difMes};
+}
+function renderInversionCuadreTabla(){
+  const tabla=document.getElementById("invCuadreTabla"); if(!tabla) return;
+  const foot=document.getElementById("invCuadreFoot");
+  const det=(AJUSTE_INVERSION&&AJUSTE_INVERSION.detalle)||{};
+  const aps={}; ((typeof PROJ_DATA!=="undefined"&&PROJ_DATA.aperturas)||[]).forEach(a=>{ aps[a.codigo]=a; });
+  let tTab=0,tRec=0,hayDif=false,filas="";
+  [...RECLASIF_INV_VENTA_CMV].sort().forEach(cod=>{
+    const ap=aps[cod], d=det[cod]; if(!ap&&!d) return;
+    const x=invCuadreProyecto(ap,d); tTab+=x.tab; tRec+=x.rec;
+    const ok=Math.abs(x.dif)<1; if(!ok) hayDif=true;
+    const meses=x.difMes.map(([m,v])=>esc(mesLabel(m))+": "+invFmt(v,0)).join(" · ");
+    filas+=`<tr class="${ok?"cc-ok":"cc-warn"}"><td class="fz fz1"><b>${esc(invNombreProyecto(cod,d))}</b></td><td style="text-align:right">${invFmt(x.tab,0)}</td><td style="text-align:right">${invFmt(x.rec,0)}</td><td style="text-align:right"><b>${ok?"\u2013":invFmt(x.dif,0)}</b></td><td>${ok?"\u2713 cuadra":meses}</td></tr>`;
+  });
+  if(!filas){ tabla.innerHTML=`<tbody><tr><td class="mut" style="padding:16px">Sin datos para controlar (cargá el informe crudo y Proyectos\u00B7CMV).</td></tr></tbody>`; if(foot) foot.innerHTML=""; return; }
+  const dt=tTab-tRec, okT=Math.abs(dt)<1;
+  filas+=`<tr class="inv-tot"><td class="fz fz1">Total</td><td style="text-align:right">${invFmt(tTab,0)}</td><td style="text-align:right">${invFmt(tRec,0)}</td><td style="text-align:right">${okT?"\u2013":invFmt(dt,0)}</td><td>${okT?"\u2713 cuadra":""}</td></tr>`;
+  tabla.className="grid";
+  tabla.innerHTML=`<thead><tr><th class="fz fz1">Proyecto</th><th class="fzr">Proyectos · CMV ($)</th><th class="fzr">Reclasificado ($)</th><th class="fzr">Diferencia ($)</th><th>Meses con diferencia (Proyectos · CMV menos reclasificado)</th></tr></thead><tbody>${filas}</tbody>`;
+  if(foot) foot.innerHTML=hayDif
+    ?"\u26A0 Hay diferencias. Causas posibles: un comprobante que no se pudo partir por importe (queda en CMV, sin reclasificar) o un mes bloqueado que se cargó con una regla anterior (desbloquearlo y volver a cargar el crudo lo recalcula). Importes en pesos, sin conversión."
+    :"Todo cuadra: lo reclasificado es igual a lo que muestra Proyectos \u00B7 CMV para estos proyectos. Importes en pesos, sin conversión.";
+}
 /* Filtros tipo Excel del detalle (mismo popup que Presupuesto / Control de módulos: buscador + tildes). INV_COL_FILTRO[col]
    = valores permitidos; sin entrada = sin filtro. Solo afecta a esta tabla, no al resumen ni a los totales. */
 let INV_COL_FILTRO={};
@@ -4019,6 +4073,7 @@ function renderInversiones(){
   invPoblarRango();
   renderInversionMensualTabla();
   renderInversionReclasifTabla();
+  renderInversionCuadreTabla();
   renderInversionDetalleTabla();
   renderInversionResumenTabla();
 }
@@ -5547,7 +5602,7 @@ function subconjuntoExactoCMV(items,objetivo){
   if(encontrado===null) return null;
   return items.filter((_,i)=>encontrado&(1<<i));
 }
-function filasCMVLineaA(rows,S,N){
+function filasCMVLineaA(rows,S,N,noResueltas){ // noResueltas (opcional): Set donde se anotan las filas de claves que no se pudieron partir por importe
   const k02={}, k03={};
   for(let i=1;i<rows.length;i++){
     const r=rows[i]; if(!r) continue;
@@ -5592,7 +5647,7 @@ function filasCMVLineaA(rows,S,N){
         if(sub) break;
       }
     }
-    if(!sub){ console.warn("Proyectos·CMV: no se pudo partir por importe la clave "+key.replace(/␟/g," | ")+" -- entra completa (criterio viejo).",cl,lst); sub=lst; }
+    if(!sub){ console.warn("Proyectos·CMV: no se pudo partir por importe la clave "+key.replace(/␟/g," | ")+" -- entra completa (criterio viejo).",cl,lst); sub=lst; if(noResueltas) lst.forEach(x=>noResueltas.add(x.i)); }
     sub.forEach(x=>incluidas.add(x.i));
   });
   return incluidas;
