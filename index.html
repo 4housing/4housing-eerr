@@ -6357,6 +6357,22 @@ function modCtrlCalcular(mes){
     pend:filas.filter(f=>f.impPend>0).length,impPend:filas.reduce((x,f)=>x+f.impPend,0)};
   return {filas,tot};
 }
+/* Lo que queda pendiente para el mes siguiente, armado con la foto del control (mes abierto o cerrado):
+   - pedidos pendientes de facturar (del mes y de meses anteriores), con número de pedido e importe;
+   - contenedores que quedaron SIN EXPLICAR;
+   - comentarios fijos vigentes (📌), que siguen valiendo el mes siguiente. */
+function modCtrlPendMes(snap){
+  const fs=(snap&&snap.filas)||[], cli=f=>f.cliPed||f.cliFac||f.codHoy||"";
+  const ped=[]; fs.forEach(f=>(f.dif||[]).filter(d=>/pendiente de facturar/.test(d)).forEach(d=>ped.push({desc:f.desc,cli:cli(f),txt:d})));
+  return {ped,
+    sin:fs.filter(f=>f.estado==="SIN EXPLICAR").map(f=>({desc:f.desc,cli:cli(f),txt:(f.dif||[]).join(" · ")})),
+    fijos:fs.filter(f=>f.comFijo&&f.com).map(f=>({desc:f.desc,cli:cli(f),txt:f.com}))};
+}
+function modCtrlPendHtml(titulo,p,abierto){
+  const n=p.ped.length+p.sin.length+p.fijos.length;
+  const lista=(t,a)=>a.length?`<div style="margin:6px 0 2px"><b>${t} (${a.length})</b></div><ul style="margin:0 0 4px 18px;padding:0">${a.map(x=>`<li><b>${esc(x.desc)}</b>${x.cli?" · "+esc(x.cli):""} — ${esc(x.txt)}</li>`).join("")}</ul>`:"";
+  return `<details class="note" style="margin:0 0 10px;padding:6px 10px;border:1px solid #d8cba6;border-radius:6px;font-size:12px"${n&&abierto?" open":""}><summary style="cursor:pointer;font-weight:600">${titulo} · ${n?n+(n===1?" ítem":" ítems"):"sin pendientes"}</summary>${n?lista("Pedidos pendientes de facturar",p.ped)+lista("Sin explicar",p.sin)+lista("Comentarios fijos vigentes",p.fijos):""}</details>`;
+}
 function renderModCtrl(){
   const box=document.getElementById("mdCtrlBody"); if(!box) return;
   const sel=document.getElementById("mdCtrlMes"), meses=modCtrlMeses();
@@ -6396,7 +6412,10 @@ function renderModCtrl(){
     <td style="white-space:nowrap">${f.dif.length||f.com?(cie?esc(f.com)+(f.comFijo?" 📌":""):`<input class="txt md-ctrl-com" data-k="${esc(f.k)}" value="${esc(f.com)}" placeholder="${editable?"Explicación…":""}" style="width:200px"${editable?"":" disabled"}>
       <label title="Comentario fijo: vale para este mes y los siguientes hasta que lo destildes (ej. contenedor en litigio)" style="font-size:11px;display:inline-flex;gap:3px;align-items:center"><input type="checkbox" class="md-ctrl-fijo" data-k="${esc(f.k)}"${f.comFijo?" checked":""}${editable?"":" disabled"}>📌 fijo</label>`):""}</td></tr>`).join("");
   const avisoPend=sinPend?`<div class="updmsg err" style="margin:0 0 8px">⚠ Los pedidos de ${esc(mesLabel(mes))} se cargaron con un informe viejo que no trae lo <b>pendiente de facturar</b>. Volvé a subir el informe de Pedidos (Informes_Pedido_Por_fecha_De_Entrega) antes de cerrar el mes: si no, un pedido sin facturar puede figurar como OK.</div>`:"";
-  box.innerHTML=banda+avisoPend+cards+(falta.length&&!cie?`<div class="note" style="font-size:11.5px;margin-bottom:6px">⚠ Falta cargar: ${esc(falta.join(", "))} — el control puede dar diferencias falsas.</div>`:"")+
+  const prevCie=MOD_CIERRES[modMesMas(mes,-1)];
+  const venida=prevCie?modCtrlPendHtml("Viene del cierre de "+esc(mesLabel(modMesMas(mes,-1)))+" (cerrado el "+esc(prevCie.fecha)+")",modCtrlPendMes(prevCie),true):"";
+  const paraSig=modCtrlPendHtml(cie?"Quedó pendiente para el mes siguiente":"Si cerrás hoy, queda pendiente para el mes siguiente",modCtrlPendMes(snap),!!cie);
+  box.innerHTML=banda+avisoPend+cards+venida+paraSig+(falta.length&&!cie?`<div class="note" style="font-size:11.5px;margin-bottom:6px">⚠ Falta cargar: ${esc(falta.join(", "))} — el control puede dar diferencias falsas.</div>`:"")+
     `<div class="table-wrap"><table id="mdCtrlTabla"><thead><tr>${mdcTh("Contenedor","cont",0,"fz1")}${mdcTh("Alquilado (Series)","alq")}${mdcTh("Pedido del mes","ped")}${mdcTh("Importe pedido","impP",1)}${mdcTh("Factura del mes","fac")}${mdcTh("Importe facturado","impF",1)}${mdcTh("Modelo","mod")}${mdcTh("Estado","estado")}${mdcTh("Diferencia / movimiento","dif")}${mdcTh("Comentario","com")}</tr></thead><tbody>${rows||`<tr><td colspan="10" class="note">${Object.keys(MDC_COL_FILTRO).length?"Ninguna fila con los filtros de columna elegidos.":"Sin diferencias: todo cuadra."}</td></tr>`}</tbody></table></div>
     <div class="foot">Alquilados = Series Activas con depósito de cliente (foto del día en que se subió: subila al cierre del mes). Pedido = alquiler con fecha de entrega en el mes (un pedido de N meses cubre los siguientes). Pendiente de facturar = lo que el pedido tiene pendiente en Tango (subí el informe de pedidos actualizado); los pendientes de meses anteriores se arrastran. Factura = facturación del mes (N/C restan); si su importe es igual al de un pedido de un mes anterior se marca como mes vencido. Una diferencia queda explicada si el contenedor tuvo movimiento de series en el mes (o después del cierre, hasta la foto de Series Activas) o si tiene comentario (📌 fijo = vale para los meses siguientes). El aviso de importe aparece si lo facturado difiere más de 3% de lo pedido (en US$ para pedidos de varios meses con lista en dólares).</div>`;
   { const t=document.getElementById("mdCtrlTabla"); if(t) colResizeInit(t); }
@@ -6504,7 +6523,11 @@ function exportModCtrl(){
   const hdr=["Contenedor","Tipología","Alquilado","Depósito / cliente","Cliente pedido","Pedidos","Importe pedido","Cubierto por pedido anterior","Cliente factura","Comprobantes","Importe facturado","Modelo","Habilitado","Estado","Diferencia","Avisos","Movimientos de series","Comentario","Pendiente de facturar"];
   const rows=[{cells:[c(`Control de facturación de alquileres · ${mesLabel(mes)}${cie?` · cerrado el ${cie.fecha}${cie.usuario?" por "+cie.usuario:""}`:" · abierto"}`,E.title)],ht:22},{cells:[c(`Alquilados ${tot.alq} · Pedidos ${tot.ped} ($ ${fmt(tot.impP)}) · Facturados ${tot.fac} ($ ${fmt(tot.impF)}) · OK ${tot.ok} · Explicados ${tot.exp} · SIN EXPLICAR ${tot.sin} · Pendientes de facturar ${tot.pend} ($ ${fmt(tot.impPend)})`,E.sub)]},{cells:hdr.map(h=>c(h,E.head)),ht:28}];
   snap.filas.forEach(f=>rows.push({cells:[c(f.desc,E.txt),c(f.tipo,E.txt),c(f.alq?"Sí":"No",E.txt),c(f.dep,E.txt),c(f.cliPed,E.txt),c(f.pedNros,E.txt),c(f.impP,E.num),c(f.cubTxt,E.txt),c(f.cliFac,E.txt),c(f.comps,E.txt),c(f.impF,E.num),c(f.mod,E.txt),c(f.hab,E.txt),c(f.estado,f.estado==="SIN EXPLICAR"?E.numOver:E.txt),c(f.dif.concat(f.notas).join(" · "),E.txt),c(f.avisos.join(" · "),E.txt),c(f.mvLargo,E.txt),c(f.com+(f.comFijo?" (fijo)":""),E.txt),c(f.impPend||0,E.num)]}));
-  xlsxDescargar([{name:"Control facturación",cols:[18,28,9,26,26,16,14,18,14,30,14,12,10,14,34,34,40,30,14],rows,freeze:{r:3,c:1},filter:{r0:2,c0:0,r1:rows.length-1,c1:hdr.length-1},merges:["A1:S1","A2:S2"]}],"$",`control_facturacion_${mes}.xlsx`);
+  const pm=modCtrlPendMes(snap), prow=[{cells:[c(`Pendiente para el mes siguiente · ${mesLabel(mes)}${cie?` · cerrado el ${cie.fecha}`:" · mes abierto (si se cerrara hoy)"}`,E.title)],ht:22},{cells:["Tipo","Contenedor","Cliente","Detalle"].map(h=>c(h,E.head)),ht:22}];
+  [["Pedido pendiente de facturar",pm.ped],["Sin explicar",pm.sin],["Comentario fijo vigente",pm.fijos]].forEach(([t,a])=>a.forEach(x=>prow.push({cells:[c(t,E.txt),c(x.desc,E.txt),c(x.cli,E.txt),c(x.txt,E.txt)]})));
+  if(prow.length===2) prow.push({cells:[c("Sin pendientes",E.txt)]});
+  xlsxDescargar([{name:"Control facturación",cols:[18,28,9,26,26,16,14,18,14,30,14,12,10,14,34,34,40,30,14],rows,freeze:{r:3,c:1},filter:{r0:2,c0:0,r1:rows.length-1,c1:hdr.length-1},merges:["A1:S1","A2:S2"]},
+    {name:"Pendiente mes siguiente",cols:[28,22,26,80],rows:prow,freeze:{r:2,c:0},merges:["A1:D1"]}],"$",`control_facturacion_${mes}.xlsx`);
 }
 function showModSub(s){ MOD_UI.sub=s; if(s==="old"){ document.getElementById("mdNuevo").style.display="none"; document.getElementById("mdViejo").style.display=""; document.querySelectorAll(".md-subbtn").forEach(b=>b.classList.toggle("active",b.dataset.s==="old")); renderControlModulos(); return; }
   document.getElementById("mdNuevo").style.display=""; document.getElementById("mdViejo").style.display="none"; renderModulos(); }
