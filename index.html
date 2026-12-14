@@ -77,6 +77,11 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:0;}
 select,.ctl input{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;color:var(--ink);background:#fff;cursor:pointer;}
 .note{font-size:10.5px;color:var(--muted);align-self:center;max-width:320px;}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:6px 0 14px;}
+.sg-alerta{background:#fff4e5;border:1px solid #e0a040;border-left:4px solid #d98a00;border-radius:6px;padding:9px 12px;margin:6px 0 10px;font-size:12.5px;line-height:1.5;color:#5b3d00;}
+.sg-alerta.sg-suave{background:#f4f4f1;border-color:#d4d0c4;border-left-color:#b8b2a0;color:#6b6552;}
+.sg-alerta .sg-info{font-size:12px;opacity:.9}
+.sg-alerta details{margin-top:6px}.sg-alerta summary{cursor:pointer;font-weight:600}
+.sg-tabla{border-collapse:collapse;font-size:11.5px;margin-top:6px}.sg-tabla th,.sg-tabla td{padding:3px 8px;border-bottom:1px solid #e8dcc0;text-align:left;white-space:nowrap}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 14px;box-shadow:0 1px 2px rgba(40,56,32,.045);}
 .kpi .k-lbl{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em;}
 .kpi .k-val{font-size:21px;font-weight:700;margin-top:4px;letter-spacing:-.02em;}
@@ -263,6 +268,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="aplicarUltimoAnio('from','to',DATA.meses,recompute)">Último año</button></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" id="tablaCsv">Descargar Excel</button></div>
   </div>
+  <div id="sinGrupoAlerta" class="sg-alerta" style="display:none"></div>
   <div class="kpis" id="kpis"></div>
   <div class="controls" style="margin:0 0 12px">
     <div class="ctl"><label for="chView">Gráfico</label><select id="chView">
@@ -627,6 +633,7 @@ function recompute(){
   renderTabla(pg,meses,bloques);
   try{renderCharts(pg,meses,bloques);}catch(e){console.warn("charts:",e);
     document.getElementById("chMes").parentNode.innerHTML="<div style='color:var(--muted);font-size:12px;padding:20px'>Gráfico no disponible en este entorno.</div>";}
+  try{ renderSinGrupoAlerta(); }catch(e){ console.warn("sinGrupo:",e); }
   document.getElementById("foot").innerHTML="Fuente: <b>Datos</b> filtrado por <b>02 - EERR</b>. Ingresos en positivo, gastos en negativo. <b>P) PROVEEDORES</b> y <b>Q) AJUSTES CTAS</b> no entran al resultado.";
 }
 function fila(nombre,chip,chipTxt,serie,meses,total,cls){
@@ -3091,6 +3098,7 @@ async function guardarTodoEnSupabase(){
     guardarClave('INVERSION_CONCEPTO_ASIGNACION',INVERSION_CONCEPTO_ASIGNACION),
     guardarClave('INVERSION_DETALLE',INVERSION_DETALLE),
     guardarClave('INVERSION_ORDEN',INVERSION_ORDEN),
+    guardarClave('EERR_SIN_GRUPO',EERR_SIN_GRUPO),
   ]);
   return res.filter(r=>r&&!r.ok);
 }
@@ -3116,12 +3124,12 @@ function quitarCuentasPtoEliminadas(){
 }
 async function cargarTodoDesdeSupabase(){
   if(!sbClient) return false;
-  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo]=await Promise.all([
+  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo,esg]=await Promise.all([
     cargarClave('DATA'),cargarClave('CONFIG_PTO'),cargarClave('PROJ_DATA'),cargarClave('OVERRIDES'),cargarClave('PROJ_OV'),
     cargarClave('PROY_CTRL'),cargarClave('PROY_CTRL_OC'),cargarClave('PROY_CTRL_PF'),cargarClave('PROY_CTRL_MANUAL'),cargarClave('CMV_AVISOS'),
     cargarClave('HIST_LOCK'),cargarClave('TC_COMPROBANTE_OVERRIDE'),cargarClave('APERTURA_DETALLE'),cargarClave('APERTURA_ORDEN'),cargarClave('APERTURA_PTO'),
     cargarClave('APERTURA_AUX2_DETALLE'),cargarClave('APERTURA_ORDEN_AUX0N'),cargarClave('APERTURA_ESTRUCTURA_TOTAL'),
-    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN')
+    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN'),cargarClave('EERR_SIN_GRUPO')
   ]);
   let hubo=false;
   if(d&&d.grupos){ DATA.grupos=d.grupos; DATA.meses=completarMeses(d.meses||DATA.meses); unificarGrupoInversiones(); hubo=true; }
@@ -3156,6 +3164,7 @@ async function cargarTodoDesdeSupabase(){
   if(invca){ Object.assign(INVERSION_CONCEPTO_ASIGNACION,invca); hubo=true; }
   if(invd&&invd.length){ INVERSION_DETALLE=invd; hubo=true; }
   if(Array.isArray(invo)){ INVERSION_ORDEN=invo; hubo=true; }
+  if(esg&&esg.porGrupo){ EERR_SIN_GRUPO=esg; hubo=true; }
   return hubo; // false = todavia no hay nada guardado, se queda con el historico de muestra embebido
 }
 
@@ -3424,13 +3433,26 @@ function parseFechaCell(f){
 function parseRawLedgerEERR(rows){
   const S=s=>(s==null?"":(""+s).trim());
   const N=x=>{const v=typeof x==="number"?x:parseFloat(x);return isNaN(v)?0:v;};
-  const eagg={}, sinCotiz=[], gruposIgnorados={};
+  const eagg={}, sinCotiz=[], gruposIgnorados={}, ignorados=[];
   for(let i=1;i<rows.length;i++){
     const r=rows[i]; if(!r||r.length<10) continue;
     const origen=S(r[0]), tipoAux=S(r[1]), desc=S(r[3]);
     if(tipoAux!=="02 - EERR") continue;
     const movim=GRUPO_MOVIM[desc];
-    if(!movim){ gruposIgnorados[desc]=(gruposIgnorados[desc]||0)+1; continue; }
+    if(!movim){
+      gruposIgnorados[desc]=(gruposIgnorados[desc]||0)+1;
+      // Ademas de contarlas, se guarda el IMPORTE: una fila ignorada no entra al Resultado neto (ver resumirSinGrupo / alerta).
+      const fi=parseFechaCell(r[5]);
+      if(fi){
+        const ym=fi.getUTCFullYear()+"-"+String(fi.getUTCMonth()+1).padStart(2,"0");
+        const ds=ym+"-"+String(fi.getUTCDate()).padStart(2,"0");
+        const a=N(r[12]), ext=N(r[15]), cz=N(r[17]), cp=S(r[7]);
+        const to=tcOficFor(ds,origen,a,ext,cp), tb=tcBillFor(ds,origen,cz,cp), af=axiFactorFor(ym);
+        ignorados.push({grupo:desc,ym,fecha:ds,tipo:S(r[6]),nro:cp,cuenta:S(r[8]),descCuenta:S(r[9]),leyenda:S(r[4]),
+          v:[a,to?a/to:0,tb?a/tb:0,af!=null?a*af:0].map(x=>Math.round(x*1e4)/1e4)});
+      }
+      continue;
+    }
     const fecha=parseFechaCell(r[5]); if(!fecha) continue;
     const y=fecha.getUTCFullYear()+"-"+String(fecha.getUTCMonth()+1).padStart(2,"0");
     const dstr=fecha.getUTCFullYear()+"-"+String(fecha.getUTCMonth()+1).padStart(2,"0")+"-"+String(fecha.getUTCDate()).padStart(2,"0");
@@ -3447,7 +3469,52 @@ function parseRawLedgerEERR(rows){
   }
   const mesesSet=new Set(); Object.values(eagg).forEach(o=>Object.keys(o).forEach(y=>mesesSet.add(y)));
   const grupos=Object.keys(eagg).sort().map(k=>{const[g,m]=k.split("\u241F");const serie={};for(const y of Object.keys(eagg[k]).sort())serie[y]=eagg[k][y].map(v=>Math.round(v*1e4)/1e4);return{grupo:g,movim:m,serie};});
-  return{meses:[...mesesSet].sort(),grupos,sinCotiz,gruposIgnorados};
+  return{meses:[...mesesSet].sort(),grupos,sinCotiz,gruposIgnorados,ignorados};
+}
+/* Alerta de importes "sin grupo" (a pedido de Micaela, 2026-12): una fila del crudo cuyo grupo 02-EERR no esta en
+   GRUPO_MOVIM (ej. "Sin asignar": una cuenta que Tango no asigno a ningun grupo) se ignora y NO entra al Resultado neto.
+   Antes solo se avisaba la CANTIDAD de filas en el mensaje de carga; asi se perdio un asiento de $9,5 M sin que se note.
+   Se guarda el resumen de la ultima carga (solo meses no bloqueados, que son los que afectan a DATA) en la clave
+   EERR_SIN_GRUPO de eerr_estado (clave/valor, sin SQL nuevo) y se muestra sobre los KPI. NO asigna nada a ningun grupo. */
+let EERR_SIN_GRUPO={porGrupo:{},filas:[],truncado:false};
+function resumirSinGrupo(ignorados){
+  const porGrupo={}, filas=[];
+  (ignorados||[]).forEach(x=>{
+    if(mesBloqueado(x.ym)) return;
+    const g=porGrupo[x.grupo]||(porGrupo[x.grupo]={n:0,v:[0,0,0,0]});
+    g.n++; for(let k=0;k<4;k++) g.v[k]+=(+x.v[k]||0);
+    filas.push(x);
+  });
+  Object.values(porGrupo).forEach(g=>{ g.v=g.v.map(x=>Math.round(x*100)/100); });
+  filas.sort((a,b)=>Math.abs(b.v[0])-Math.abs(a.v[0]));
+  return {porGrupo,filas:filas.slice(0,100),truncado:filas.length>100};
+}
+function renderSinGrupoAlerta(){
+  const el=document.getElementById("sinGrupoAlerta"); if(!el) return;
+  const sg=EERR_SIN_GRUPO||{}, pg=sg.porGrupo||{}, grupos=Object.keys(pg);
+  if(!grupos.length){ el.style.display="none"; el.innerHTML=""; return; }
+  const {cur,simb,nombre}=monedaDe("cur");
+  const conNeto=grupos.filter(g=>Math.abs(pg[g].v[0])>=1);
+  const solo0=grupos.filter(g=>Math.abs(pg[g].v[0])<1);
+  const m=v=>(v<0?"-":"")+simb+" "+fmt(Math.abs(v));
+  let h="";
+  if(conNeto.length){
+    const tot=conNeto.reduce((s,g)=>s+pg[g].v[cur],0);
+    h+=`<b>\u26A0 Hay importes SIN GRUPO del EERR que el Resultado neto no incluye.</b> `+
+      conNeto.map(g=>`"${esc(g)}": ${m(pg[g].v[cur])} (${pg[g].n} fila${pg[g].n>1?"s":""})`).join(" · ")+
+      `. Si se asignaran a un grupo, el Resultado neto cambiaría en ${m(-tot)} (en ${nombre}, gasto = negativo).`+
+      ` Asignalos a un grupo del EERR en Tango y volvé a cargar el crudo.`;
+  }
+  if(solo0.length){
+    h+=(h?"<br>":"")+`<span class="sg-info">${solo0.map(g=>`"${esc(g)}" (${pg[g].n} filas)`).join(", ")}: grupo no reconocido, pero los importes se compensan entre sí (neto 0 en pesos), sin efecto en el neto.</span>`;
+  }
+  const filas=(sg.filas||[]);
+  if(filas.length){
+    h+=`<details><summary>Ver filas (${filas.length}${sg.truncado?", las 100 de mayor importe":""})</summary><div class="table-wrap"><table class="sg-tabla"><thead><tr><th>Fecha</th><th>Comprobante</th><th>Cuenta</th><th>Leyenda</th><th>Grupo recibido</th><th>Importe (${esc(nombre)})</th></tr></thead><tbody>`+
+      filas.map(x=>`<tr><td>${esc(x.fecha)}</td><td>${esc((x.tipo+" "+x.nro).trim())}</td><td>${esc(x.cuenta)} ${esc(x.descCuenta)}</td><td>${esc(x.leyenda)}</td><td>${esc(x.grupo)}</td><td style="text-align:right">${m(x.v[cur])}</td></tr>`).join("")+
+      `</tbody></table></div></details>`;
+  }
+  el.className="sg-alerta"+(conNeto.length?"":" sg-suave"); el.innerHTML=h; el.style.display="";
 }
 function mergeEERRIntoData(res){
   // Cada carga de crudo representa la verdad completa para los meses NO bloqueados: si un mes
@@ -7173,6 +7240,7 @@ async function onCargarInformeCrudo(file){
       if(!ok){ msgEl.className="updmsg"; msgEl.textContent="Carga cancelada: no se modificó nada. Si querés conservar esos meses, primero elegí el mes en \"Bloquear hasta:\", ingresá la clave y hacé clic en \"Aplicar\" — después volvé a subir este archivo."; return; }
     }
     mergeEERRIntoData(res);
+    EERR_SIN_GRUPO=resumirSinGrupo(res.ignorados); // snapshot de ESTA carga (meses no bloqueados)
     aplicarAjusteInversionReclasif(mergeAjusteInversion(calcularAjusteInversionReclasif(rows)));
     mergeInversionDetalleIntoData(parseInversionDetalle(rows));
     const resCuentas=parseRawLedgerCuentas(rows);
@@ -7220,7 +7288,11 @@ async function onCargarInformeCrudo(file){
       m2+=` ⚠ ${corr.length} asiento(s) con cotización fuera de rango (menos de la mitad o más del doble del USD Billete del día): para el USD Billete se usó la cotización de la tabla. Corregilos en Tango: `+corr.map(c=>`Nº ${c.comprobante} (${c.origen}, ${c.fecha}: vino ${fmtC(c.cotiz)}, tabla ${fmtC(c.ref)})`).join("; ")+".";
       console.log("Asientos con cotizacion corregida:",corr);
     }
-    if(nIgnor) m2+=` ${nIgnor} filas con grupo no reconocido, ignoradas: ${Object.keys(res.gruposIgnorados).join(", ")}.`;
+    if(nIgnor){
+      m2+=` ${nIgnor} filas con grupo no reconocido, ignoradas: ${Object.keys(res.gruposIgnorados).join(", ")}.`;
+      const netoIgn=Object.values(EERR_SIN_GRUPO.porGrupo).reduce((s,g)=>s+g.v[0],0);
+      if(Math.abs(netoIgn)>=1) m2+=` ⚠ Esas filas suman $ ${fmt(netoIgn)} (pesos, meses no bloqueados) que NO están en el Resultado neto: ver el aviso arriba de los KPI.`;
+    }
     m2+=" Presupuesto·Estructura actualizado: "+nCuentas+" cuentas.";
     if(resCuentas.sinAsociar&&resCuentas.sinAsociar.length) m2+=` ⚠ ${resCuentas.sinAsociar.length} cuenta(s) con auxiliar de bien sin asociar a ninguna Apertura (y con importes en Estructura/Inversión, que no se ven): ${resCuentas.sinAsociar.map(x=>x.cuenta+" ["+x.aux.slice(0,2)+"]").join(", ")}.`;
     if(CUENTAS_NUEVAS_PTO.length) m2+=` ➕ ${CUENTAS_NUEVAS_PTO.length} cuenta(s) nueva(s) agregada(s) a Presupuesto·Estructura, sin responsable y con Pto 0: ${CUENTAS_NUEVAS_PTO.join(", ")}.`;
