@@ -5907,6 +5907,14 @@ function modTipoArchivo(rows){
   if(h.includes("Descripción adicional")&&h.includes("Cotización")&&h.includes("Tipo comprobante")) return "fact";
   return null;
 }
+/* Un informe guardado desde otra planilla puede traer arriba del encabezado una fila vacía o una fila de totales (ej. Series
+   Activas con la primera fila en blanco). Si no se lo reconoce tal cual, se busca el encabezado en las primeras 10 filas.
+   Un informe que ya se reconocía sigue igual (se prueba primero sin saltear nada). */
+function modEncabezadoEnFilas(rows){
+  let tipo=modTipoArchivo(rows);
+  for(let k=1;!tipo&&k<=10&&k<rows.length;k++){ const t=modTipoArchivo(rows.slice(k)); if(t){ rows=rows.slice(k); tipo=t; } }
+  return {rows,tipo};
+}
 function modLeerSeries(rows){
   const ix=modHdrIx(rows[0]), S=s=>(s==null?"":(""+s).trim());
   const out={};
@@ -6079,8 +6087,7 @@ async function onCargarInformesModulos(ev){
       const buf=await file.arrayBuffer(), wb=XLSX.read(buf,{type:"array",cellDates:true});
       if(wb.SheetNames.includes("Renglones")&&wb.SheetNames.includes("Modelos de pedidos")){
         const ser=modLeerModelos(wb); if(ser){ MOD_MODELOS={series:ser,fecha:hoy}; guardar.add("MODULOS_MODELOS"); partes.push(`✓ ${file.name}: ${Object.keys(ser).length} contenedores en modelos de pedido`); continue; } }
-      const rows=modRowsDeHoja(wb.Sheets[wb.SheetNames[0]]);
-      const tipo=modTipoArchivo(rows);
+      const {rows,tipo}=modEncabezadoEnFilas(modRowsDeHoja(wb.Sheets[wb.SheetNames[0]]));
       if(tipo==="mov"){ const r=modAgregarMov(rows); const n=modMergeMov(r); guardar.add("MODULOS_MOV"); partes.push(`✓ ${file.name}: ${n} movimientos de ${Object.keys(r.mods).length} módulos (${r.meses.length?mesLabel(r.meses[0])+" a "+mesLabel(r.meses[r.meses.length-1]):"sin meses"})`); }
       else if(tipo==="series"){ MOD_MAESTRO.series=modLeerSeries(rows); MOD_MAESTRO.fSeries=hoy; guardar.add("MODULOS_MAESTRO"); partes.push(`✓ ${file.name}: ${Object.keys(MOD_MAESTRO.series).length} unidades (Series Activas)`); }
       else if(tipo==="precios"){ MOD_MAESTRO.precios=modLeerPrecios(rows); MOD_MAESTRO.fPrecios=hoy; guardar.add("MODULOS_MAESTRO"); partes.push(`✓ ${file.name}: ${Object.keys(MOD_MAESTRO.precios).length} precios`); }
