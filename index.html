@@ -333,7 +333,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     </div>
     <div id="ptoCfg" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:6px 0 2px"></div>
     <div class="kpis" id="pKpis"></div>
-    <div class="bar"><div class="lock"><span id="lockState">Edición bloqueada</span><button class="lockbtn" id="btnLock">Habilitar edición</button></div><button class="btn" id="btnCsv">Descargar Excel</button><button class="btn" id="btnPtoXlsx" title="Excel con el Pto mes a mes: hojas Total, Estructura y Estructura NQN, en el orden de los informes, con la apertura de cada cuenta agrupada (+/− para expandir o contraer)">Exportar Pto (Excel)</button><button class="btn" id="btnPdf">Imprimir / PDF</button></div>
+    <div class="bar"><div class="lock"><span id="lockState">Edición bloqueada</span><button class="lockbtn" id="btnLock">Habilitar edición</button></div><button class="btn" id="btnCsv">Descargar Excel</button><button class="btn" id="btnPtoXlsx" title="Excel con el Pto mes a mes: hojas Total, Estructura y Estructura NQN, en el orden de los informes, con la apertura de cada cuenta agrupada (+/− para expandir o contraer)">Exportar Pto (Excel)</button><button class="btn" id="btnPdf">Imprimir / PDF</button><button class="btn" onclick="autoFitTable('pTabla')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('pTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button></div>
     <div class="table-wrap pto-wrap"><table id="pTabla"></table></div>
     <div class="foot" id="pFoot"></div>
   </div>
@@ -347,7 +347,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
       <div class="ctl"><label for="paDesde">Desde</label><select id="paDesde"></select></div>
       <div class="ctl"><label for="paHasta">Hasta</label><select id="paHasta"></select></div>
       <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="ultimoAnioApertura()">Último año</button></div>
-      <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="autoFitTable('paTabla')">Ajustar columnas</button></div>
+      <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="autoFitTable('paTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('paTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button></div>
       <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="expandirTodoApertura()">Expandir todo</button></div>
       <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="contraerTodoApertura()">Contraer todo</button></div>
       <span class="note">Desglose transacción por transacción del crudo "02-EERR" para esta cuenta, agrupado por concepto. Se va agregando cuenta por cuenta, a pedido.</span>
@@ -372,6 +372,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
       <div class="ctl"><label>&nbsp;</label><button class="btn" id="phAddBtn">Guardar Pto</button></div>
       <span class="note" id="phLockNote"></span>
     </div>
+    <div class="bar" style="justify-content:flex-start"><button class="btn" onclick="autoFitTable('phTabla')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('phTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button></div>
     <div class="table-wrap"><table id="phTabla" class="grid" style="table-layout:fixed;width:auto"></table></div>
     <div class="foot" id="phFoot">Elegí una cuenta para ver sus dos bloques (Estructura y Estructura NQN) y, debajo de cada una, su apertura por concepto. En cada fila podés editar el Pto (escribís y Enter), eliminarlo o cargar una modificación desde otro mes ("Modificar desde…" completa el formulario de arriba: elegí el mes y el nuevo Pto y "Guardar Pto"). Si ese mes ya tiene Pto, se reemplaza. Las columnas se filtran (▼, con buscador), se ordenan (clic en el título) y se ajustan arrastrando el borde del título. El bloqueo de edición es el mismo que en Presupuesto·Estructura.</div>
   </div>
@@ -476,6 +477,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
         <label class="ctl" style="flex-direction:row;align-items:center;gap:6px">Mes <select id="mdCtrlMes" onchange="renderModCtrl()"></select></label>
         <label style="font-size:12.5px;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="mdCtrlSolo" checked onchange="renderModCtrl()"> Solo diferencias y avisos</label>
         <button class="btn" onclick="exportModCtrl()">Descargar Excel</button>
+        <button class="btn" onclick="autoFitTable('mdCtrlTabla')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('mdCtrlTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button>
       </div>
       <div id="mdCtrlBody"></div>
     </div>
@@ -485,6 +487,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
         <label style="font-size:12.5px;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="mdSoloPed"> Solo con pedido de alquiler en el período</label>
         <button class="btn" id="mdExpandir">Expandir / contraer todo</button>
         <button class="btn" onclick="autoFitTable('mdTabla')">Ajustar columnas</button>
+        <button class="btn" onclick="tpRestaurar('mdTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button>
         <button class="btn" id="mdXlsx">Descargar Excel</button>
         <span class="note" style="font-size:11px">Clic en un módulo para ver el detalle por concepto y los pedidos.</span>
       </div>
@@ -504,7 +507,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="ctl"><label for="cmDesde">Desde</label><select id="cmDesde"></select></div>
     <div class="ctl"><label for="cmHasta">Hasta</label><select id="cmHasta"></select></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="ultimoAnioControlModulos()">Último año</button></div>
-    <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="autoFitTable('cmTabla')">Ajustar columnas</button></div>
+    <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="autoFitTable('cmTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('cmTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button></div>
     <span class="note">Ingreso y Gasto por contenedor/módulo, mes a mes. La alerta ⚠ (sin ingreso/sin costo) se calcula sobre el acumulado del período elegido, no mes a mes.</span>
   </div>
   <div class="kpis" id="cmKpis"></div>
@@ -2391,6 +2394,7 @@ function autoFitTable(tableId){
   const table=document.getElementById(tableId); if(!table) return;
   try{ localStorage.removeItem(colResizeSig(table)); }catch(e){}
   table.style.tableLayout='auto';
+  if(tableId==="phTabla") table.style.width='auto';
   table.querySelectorAll('thead th').forEach(th=>{ th.style.width=''; th.style.maxWidth='none'; });
   requestAnimationFrame(()=>{
     actualizarStickyPto(tableId); actualizarStickyPtoDerecha(tableId);
@@ -2452,6 +2456,10 @@ function sincronizarAnchoPtoConcepto(){
 function colResizeInit(table){
   const ths=[...table.querySelectorAll('thead th')];
   if(ths.length<2) return;
+  // Se anota el ancho "original" (el que puso el render o la hoja de estilos) ANTES de aplicar lo guardado a mano:
+  // es a lo que vuelve "Restaurar columnas" (tpRestaurar).
+  if(table.dataset.tl0===undefined) table.dataset.tl0=table.style.tableLayout||'';
+  ths.forEach(th=>{ if(th.dataset.w0===undefined){ th.dataset.w0=th.style.width||''; th.dataset.mw0=th.style.maxWidth||''; } });
   colResizeApplySaved(table);
   ths.forEach(th=>{
     const r=document.createElement('span');
@@ -4130,9 +4138,14 @@ function tpFiltroLimpiar(id){ delete TP_FILTRO[id]; closePtoColFilter(); tpReren
 function tpRestaurar(id){
   const t=document.getElementById(id); if(!t) return;
   try{ localStorage.removeItem(colResizeSig(t)); }catch(e){}
-  t.style.tableLayout='';
-  t.querySelectorAll('thead th').forEach(th=>{ th.style.width=''; th.style.maxWidth=''; });
-  requestAnimationFrame(()=>{ actualizarStickyPto(id); actualizarStickyPtoDerecha(id); });
+  t.style.tableLayout=t.dataset.tl0||'';
+  t.querySelectorAll('thead th').forEach(th=>{ th.style.width=th.dataset.w0||''; th.style.maxWidth=th.dataset.mw0||''; });
+  if(id==="phTabla") ajustarAnchoTablaHist();
+  if(id==="paTabla") ["paPtoTabla","paInfTabla"].forEach(x=>{ const o=document.getElementById(x); if(o){ try{ localStorage.removeItem(colResizeSig(o)); }catch(e){} } });
+  requestAnimationFrame(()=>{
+    actualizarStickyPto(id); actualizarStickyPtoDerecha(id);
+    if(id==="paTabla") sincronizarAnchoPtoConcepto();
+  });
 }
 /* Se llama al final de cada render de una tabla estandar: tiradores de columna, columnas fijas, filtro (en las tablas que
    no filtran por datos se ocultan las filas) y boton "Quitar filtro". */
