@@ -2890,7 +2890,7 @@ function renderCMV(){
   [...buckets,...projs].forEach(ap=>{
     const ep=effProj(ap.codigo);
     if(exclInv&&ep.inv)return;
-    if(filtra){const ini=parseMMAAAA(ep.inicio),cie=parseMMAAAA(ep.cierre),lo=(ini===null?-Infinity:ini),hi=(cie===null?Infinity:cie);const lf=(fD!==null?fD:-Infinity),hf=(fH!==null?fH:Infinity);if(!(lo<=hf&&hi>=lf))return;}
+    if(filtra&&!ap.es_bucket){const ini=parseMMAAAA(ep.inicio),cie=parseMMAAAA(ep.cierre),lo=(ini===null?-Infinity:ini),hi=(cie===null?Infinity:cie);const lf=(fD!==null?fD:-Infinity),hf=(fH!==null?fH:Infinity);if(!(lo<=hf&&hi>=lf))return;}
     ["INGRESOS","GASTOS"].forEach(m=>{if(ap.mov[m])filas.push([ap,m]);});
   });
   const dis=editableCMV?"":" disabled";
@@ -2903,8 +2903,9 @@ function renderCMV(){
     const totP=mv.reduce((s,v)=>s+v,0),sumA=saldoC+totP,ptoCur=(cur===1||cur===2)?(ro.usd||0):ptoP,dif=ptoCur-sumA;
     tTot+=totP;tPU+=(ro.usd||0);tPP+=ptoP;tSA+=(ro.saldoAnt||0);tSC+=saldoC;tSum+=sumA;tDif+=dif;
     const chk=`<input type="checkbox" class="cinv" data-cod="${esc(cod)}" data-field="inv"${ep.inv?" checked":""}${dis}>`;
-    const ini=`<input class="cmin txt" data-cod="${esc(cod)}" data-field="inicio" value="${esc(ep.inicio||"")}" placeholder="MM/AAAA"${dis}>`;
-    const cie=`<input class="cmin txt" data-cod="${esc(cod)}" data-field="cierre" value="${esc(ep.cierre||"")}" placeholder="MM/AAAA"${dis}>`;
+    // acopio/EPP/consumibles/gas/gasoil no son proyectos: no llevan fechas Inicio/Cierre
+    const ini=ap.es_bucket?"":`<input class="cmin txt" data-cod="${esc(cod)}" data-field="inicio" value="${esc(ep.inicio||"")}" placeholder="MM/AAAA"${dis}>`;
+    const cie=ap.es_bucket?"":`<input class="cmin txt" data-cod="${esc(cod)}" data-field="cierre" value="${esc(ep.cierre||"")}" placeholder="MM/AAAA"${dis}>`;
     const eM=ap.es_bucket?0:etapaManual(cod), eS=ap.es_bucket?0:etapaSugerida(cod);
     const etp=ap.es_bucket?"":`<input class="cmin txt ${eM?"etapa-man":"etapa-sug"}" data-cod="${esc(cod)}" data-field="etapa" value="${eM||eS||""}" placeholder="\u2013" title="${eM?"Etapa fijada a mano (borr\u00e1 el n\u00famero para volver a la sugerida)":(eS?"Etapa sugerida por las fechas de Inicio/Cierre: escrib\u00ed un n\u00famero para fijarla":"Sin fechas: no hay etapa sugerida")}"${dis}>`;
     return `<tr><td class="fzc" title="${esc(ap.desc)}">${ap.desc}</td><td class="fzc2">${mov==="INGRESOS"?"Ingreso":"Gasto"}</td><td class="cinvcol">${chk}</td>`+cells+
