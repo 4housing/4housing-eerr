@@ -282,6 +282,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
       <button class="tab" data-v="modulos">Control Módulos</button>
       <button class="tab" data-v="inversiones">Inversiones</button>
       <button class="tab" data-v="costeos">Costeos</button>
+      <button class="tab" data-v="etapas">Análisis por etapas</button>
       <button class="tab" data-v="dic">Diccionario</button>
     </nav>
   </div>
@@ -590,6 +591,30 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   <div id="cosBody"></div>
 </div>
 
+<div id="view-etapas" style="display:none">
+  <div class="controls">
+    <div class="ctl"><label>Moneda</label><select id="etCur"><option value="0">Pesos (ARS)</option><option value="1">USD Oficial</option><option value="2">USD Billete</option><option value="3">Ajustado x inflación (AXI)</option></select></div>
+  </div>
+  <div class="cmvctrl" style="margin:0 0 8px"><div class="cc-note" style="margin:0">Resultado real por etapa. Cada <b>proyecto</b> entra completo (todos sus meses) en la etapa que tiene asignada en la solapa Proyectos · CMV (columna Etapa). <b>Estructura</b>, <b>otros resultados</b> y <b>acopio/EPP/consumibles/gas/gasoil</b> van por <b>mes calendario</b>. Lo reclasificado a Inversión no cuenta. Es solo el resultado real: las proyecciones vienen en el próximo paso.</div></div>
+  <div id="etControl" class="cmvctrl"></div>
+  <div class="bar" style="margin:6px 0">
+    <button class="btn" onclick="exportTablaGen('etResumen','analisis_etapas_resumen')">Descargar Excel</button>
+    <button class="btn" onclick="autoFitTable('etResumen')">Ajustar columnas</button>
+    <button class="btn" onclick="tpRestaurar('etResumen')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button>
+    <button class="btn" id="etResumenQF" style="display:none" onclick="tpFiltroLimpiar('etResumen')">Quitar filtro</button>
+  </div>
+  <div class="table-wrap eerr-wrap"><table id="etResumen" class="grid"></table></div>
+  <div class="foot" id="etFoot"></div>
+  <div class="cc-h" style="margin:16px 0 4px">Proyectos por etapa</div>
+  <div class="bar" style="margin:6px 0">
+    <button class="btn" onclick="exportTablaGen('etProyectos','analisis_etapas_proyectos')">Descargar Excel</button>
+    <button class="btn" onclick="autoFitTable('etProyectos')">Ajustar columnas</button>
+    <button class="btn" onclick="tpRestaurar('etProyectos')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button>
+    <button class="btn" id="etProyectosQF" style="display:none" onclick="tpFiltroLimpiar('etProyectos')">Quitar filtro</button>
+  </div>
+  <div class="table-wrap eerr-wrap"><table id="etProyectos" class="grid"></table></div>
+</div>
+
 <div id="view-dic" style="display:none">
   <div class="controls">
     <div class="ctl"><label for="dicDesde">Desde</label><input id="dicDesde" type="date"></div>
@@ -774,9 +799,9 @@ function renderCharts(pg,meses,bloques){
    "Miembro con edición" (editor, se tilda a mano); editar siempre dentro de ver. Dirección ve y edita todo.
    OJO: esto oculta/bloquea en la pantalla; la base (RLS de eerr_estado) sigue permitiendo escribir a
    cualquiera con el sector eerr -- endurecerlo es un SQL aparte. */
-const SECC_EERR=["eerr","pto","cmv","proy","modulos","inversiones","costeos","dic"];
+const SECC_EERR=["eerr","pto","cmv","proy","modulos","inversiones","costeos","dic","etapas"];
 // Secciones sensibles: sin listas guardadas en el portal NO se ven (Dirección las habilita a mano).
-const SECC_EERR_SENSIBLES=new Set(["costeos"]);
+const SECC_EERR_SENSIBLES=new Set(["costeos","etapas"]);
 const PERM_EERR={dir:true,ver:new Set(SECC_EERR),editar:new Set(SECC_EERR),cargo:"",nombre:""};
 const puedeVer=sec=>PERM_EERR.dir||PERM_EERR.ver.has(sec);
 const puedeEditar=sec=>PERM_EERR.dir||PERM_EERR.editar.has(sec);
@@ -827,7 +852,7 @@ function aplicarPermisosEerr(){
   const vis=document.querySelector(".tab.active");
   if(!vis||!puedeVer(vis.dataset.v)){ const pri=SECC_EERR.find(puedeVer); if(pri) showView(pri); }
 }
-function showView(v){if(!puedeVer(v))return;document.getElementById("view-eerr").style.display=v==="eerr"?"":"none";document.getElementById("view-pto").style.display=v==="pto"?"":"none";document.getElementById("view-cmv").style.display=v==="cmv"?"":"none";document.getElementById("view-proy").style.display=v==="proy"?"":"none";document.getElementById("view-modulos").style.display=v==="modulos"?"":"none";if(v==="modulos")(MOD_UI.sub==="old"?renderControlModulos():renderModulos());document.getElementById("view-inversiones").style.display=v==="inversiones"?"":"none";if(v==="inversiones")renderInversiones();document.getElementById("view-costeos").style.display=v==="costeos"?"":"none";if(v==="costeos")initCosteos();document.getElementById("view-dic").style.display=v==="dic"?"":"none";document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.v===v));if(v==="dic")initDic();if(v==="pto")showPtoSub("main");}
+function showView(v){if(!puedeVer(v))return;document.getElementById("view-eerr").style.display=v==="eerr"?"":"none";document.getElementById("view-pto").style.display=v==="pto"?"":"none";document.getElementById("view-cmv").style.display=v==="cmv"?"":"none";document.getElementById("view-proy").style.display=v==="proy"?"":"none";document.getElementById("view-modulos").style.display=v==="modulos"?"":"none";if(v==="modulos")(MOD_UI.sub==="old"?renderControlModulos():renderModulos());document.getElementById("view-inversiones").style.display=v==="inversiones"?"":"none";if(v==="inversiones")renderInversiones();document.getElementById("view-costeos").style.display=v==="costeos"?"":"none";if(v==="costeos")initCosteos();document.getElementById("view-dic").style.display=v==="dic"?"":"none";document.getElementById("view-etapas").style.display=v==="etapas"?"":"none";document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.v===v));if(v==="etapas")renderEtapas();if(v==="dic")initDic();if(v==="pto")showPtoSub("main");}
 // Sub-pestañas dentro de Presupuesto·Estructura: "Presupuesto" (la tabla) e "Historial de cambios"
 // (antes era una pestaña propia del nivel superior, pero ocupaba mucho lugar para algo que se usa
 // poco -- ahora vive adentro, sin competir con las pestañas principales).
@@ -2944,6 +2969,88 @@ function renderCMVDetalleDescuadre(ccEl,meses,cur,tM){
     TP_FUENTE[idA]={rerender:()=>tpFiltrarFilas(idA),fijas:[]}; tpMejorar(idA);
   }
 }
+/* ===== Analisis por etapas (a pedido de Micaela, 2026-12) -- SOLO RESULTADO REAL (las proyecciones son un paso aparte) =====
+   Cada proyecto entra COMPLETO (todos sus meses) en la etapa de su columna Etapa (manual o sugerida, ver etapaEfectiva). Estructura, otros
+   resultados (G, I, J) y los buckets (acopio, EPP, consumibles, gas, gasoil) van por MES CALENDARIO (etapaDeMes). Inversiones fuera:
+   se saca de cada proyecto lo reclasificado a Inversion y los proyectos marcados "I" (inversion) quedan aparte. Todo lo que no entra en
+   una etapa (proyectos sin etapa o marcados inversion) se muestra en su propia columna para que el total cierre con el Resultado neto
+   (sin inversiones) del EERR; la diferencia se informa en el Control. Signos: ingresos +, gastos -. */
+function calcularEtapas(cur){
+  const A_GR=["A) VENTA","A) CMV VENTA"], aps=PROJ_DATA.aperturas||[], mp=PROJ_DATA.meses||[], me=DATA.meses||[];
+  const porCod={};
+  aps.filter(a=>!a.es_bucket).forEach(a=>{
+    const ing=mp.reduce((t,m)=>t+valCur((a.mov.INGRESOS||{})[m],cur,m),0), gas=mp.reduce((t,m)=>t+valCur((a.mov.GASTOS||{})[m],cur,m),0);
+    porCod[a.codigo]={cod:a.codigo,desc:a.desc||a.codigo,ing,gas,rec:0};
+  });
+  Object.keys((AJUSTE_INVERSION&&AJUSTE_INVERSION.detalle)||{}).forEach(cod=>{
+    const d=AJUSTE_INVERSION.detalle[cod]; if(A_GR.indexOf(d.origen)<0) return;
+    const r=Object.values(d.porMes||{}).reduce((t,v)=>t+(-SIGN)*(+v[cur]||0),0);
+    if(!porCod[cod]) porCod[cod]={cod,desc:d.nombre||cod,ing:0,gas:0,rec:0};
+    porCod[cod].rec+=r;
+  });
+  const proy=Object.values(porCod).filter(x=>Math.abs(x.ing)+Math.abs(x.gas)+Math.abs(x.rec)>=0.5).map(x=>{
+    const ef=effProj(x.cod), man=etapaManual(x.cod), sug=etapaSugerida(x.cod);
+    let col, origen;
+    if(ef.inv){ col="inv"; origen="inversión"; } else if(man){ col=man; origen="manual"; } else if(sug){ col=sug; origen="sugerida"; } else { col="sin"; origen=""; }
+    return Object.assign(x,{col,origen,ini:ef.inicio||"",cie:ef.cierre||"",res:x.ing+x.gas+x.rec});
+  });
+  const nEt=Math.max(ETAPAS_CORTES.length+1,...proy.filter(x=>typeof x.col==="number").map(x=>x.col));
+  const cols=[]; for(let e=1;e<=nEt;e++) cols.push(e); cols.push("sin","inv");
+  const z=()=>{const o={}; cols.forEach(c=>o[c]=0); return o;};
+  const R={ing:z(),gas:z(),rec:z(),bk:z(),est:{},otr:{},meses:{}};
+  proy.forEach(x=>{ R.ing[x.col]+=x.ing; R.gas[x.col]+=x.gas; R.rec[x.col]+=x.rec; });
+  aps.filter(a=>a.es_bucket).forEach(a=>mp.forEach(m=>{ const e=etapaDeMes(m); const v=valCur((a.mov.GASTOS||{})[m],cur,m)+valCur((a.mov.INGRESOS||{})[m],cur,m); R.bk[Math.min(e,nEt)]+=v; }));
+  me.forEach(m=>{ const e=Math.min(etapaDeMes(m),nEt); (R.meses[e]=R.meses[e]||[]).push(m); });
+  let eerrNeto=0;
+  DATA.grupos.forEach(g=>{
+    const sec=seccion(g.grupo); if(sec!=="ESTRUCTURA"&&sec!=="SERVICIOS"&&sec!=="VENTAS") return;
+    me.forEach(m=>{ const v=disp(g,m,cur); eerrNeto+=v; if(sec==="VENTAS") return;
+      const dst=sec==="ESTRUCTURA"?R.est:R.otr; if(!dst[g.grupo]) dst[g.grupo]=z(); dst[g.grupo][Math.min(etapaDeMes(m),nEt)]+=v; });
+  });
+  return {cols,nEt,proy,R,eerrNeto};
+}
+function renderEtapas(){
+  const t1=document.getElementById("etResumen"); if(!t1) return;
+  const cur=+document.getElementById("etCur").value, C=calcularEtapas(cur), {cols,nEt,proy,R}=C;
+  const nm=c=>c==="sin"?"Sin etapa":(c==="inv"?"Marcados como inversión":"Etapa "+c);
+  const cls=v=>v>=0?"pos":"neg", cel=v=>`<td class="${cls(v)}" style="text-align:right">${Math.abs(v)<0.5?"\u2013":fmt(v)}</td>`;
+  const sumCols=o=>cols.reduce((t,c)=>t+(o[c]||0),0), idR="etResumen";
+  const filaE=(lbl,o,clase)=>`<tr${clase?` class="${clase}"`:""}><td class="fz fz1">${lbl}</td>${cols.map(c=>cel(o[c]||0)).join("")}<td class="${cls(sumCols(o))}" style="text-align:right"><b>${fmt(sumCols(o))}</b></td></tr>`;
+  const sec=t=>`<tr class="section"><td class="fz fz1" colspan="${cols.length+2}"><span class="seclbl">${t}</span></td></tr>`;
+  const suma=(...os)=>{const o={}; cols.forEach(c=>o[c]=os.reduce((t,x)=>t+(x[c]||0),0)); return o;};
+  const resProy=suma(R.ing,R.gas,R.rec);
+  const grEst=ORDEN_EERR.filter(g=>R.est[g]), grOtr=ORDEN_EERR.filter(g=>R.otr[g]);
+  const sEst=suma(...grEst.map(g=>R.est[g])), sOtr=suma(...grOtr.map(g=>R.otr[g]));
+  const neto=suma(resProy,R.bk,sEst,sOtr);
+  const mesesDe=c=>(typeof c==="number"?(R.meses[c]||[]):[]);
+  const per=c=>{const l=mesesDe(c); return l.length?mesLabel(l[0])+" a "+mesLabel(l[l.length-1]):"";};
+  let rows=sec("Proyectos (por etapa asignada, todos sus meses)")+filaE("Ingresos de proyectos",R.ing)+filaE("Gastos de proyectos (CMV)",R.gas)+filaE("Reclasificado a Inversión (sale del costo)",R.rec)+filaE("Resultado de proyectos",resProy,"subtotal");
+  rows+=sec("Acopio, EPP, consumibles, gas y gasoil (mes calendario)")+filaE("Buckets sin proyecto",R.bk,"subtotal");
+  rows+=sec("Estructura (mes calendario)")+grEst.map(g=>filaE(esc(g),R.est[g])).join("")+filaE("Resultado de estructura",sEst,"subtotal");
+  rows+=sec("Otros resultados (mes calendario)")+grOtr.map(g=>filaE(esc(g),R.otr[g])).join("")+filaE("Otros resultados",sOtr,"subtotal");
+  rows+=filaE("Resultado neto (sin inversiones)",neto,"result");
+  const nMes=c=>mesesDe(c).length;
+  rows+=`<tr class="subtotal"><td class="fz fz1">Meses calendario de la etapa</td>${cols.map(c=>`<td style="text-align:right">${typeof c==="number"?nMes(c)+(per(c)?` <span class="mut" style="font-weight:400">(${per(c)})</span>`:""):"\u2013"}</td>`).join("")}<td style="text-align:right">${cols.filter(c=>typeof c==="number").reduce((t,c)=>t+nMes(c),0)}</td></tr>`;
+  rows+=`<tr class="subtotal"><td class="fz fz1">Resultado neto por mes calendario</td>${cols.map(c=>{const n=typeof c==="number"?nMes(c):0; return n?cel(neto[c]/n):`<td style="text-align:right">\u2013</td>`;}).join("")}<td></td></tr>`;
+  t1.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idR,"Concepto")} <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th>${cols.map(c=>`<th>${nm(c)}</th>`).join("")}<th>Total</th></tr></thead><tbody>${rows}</tbody>`;
+  TP_FUENTE[idR]={rerender:()=>tpFiltrarFilas(idR),fijas:["section","subtotal","result"]}; tpMejorar(idR);
+  // Control: lo repartido tiene que dar el Resultado neto (sin inversiones) del EERR
+  const total=sumCols(neto), dif=total-C.eerrNeto, ok=Math.abs(dif)<Math.max(1,Math.abs(C.eerrNeto)*0.001);
+  document.getElementById("etControl").innerHTML=`<div class="cc-h">Control de cuadre \u00b7 ${MONEDA_NOMBRE[cur]}</div><div class="cc-grid"><div class="cc-cell"><span>Resultado neto (sin inversiones) del EERR</span><b>${fmt(C.eerrNeto)}</b></div><div class="cc-cell"><span>Suma de las columnas de abajo</span><b>${fmt(total)}</b></div><div class="cc-cell ${ok?"cc-ok":"cc-warn"}"><span>Diferencia</span><b>${fmt(Math.abs(dif)<0.5?0:dif)}</b></div></div>`+
+    (ok?`<div class="cc-note cc-okt">\u2713 Lo repartido entre etapas, sin etapa e inversión da el Resultado neto del EERR.</div>`:`<div class="cc-note cc-warnt">Revisar: la suma no coincide con el Resultado neto (sin inversiones) del EERR. Mirá primero el control de la solapa Proyectos · CMV.</div>`)+
+    (cols.includes("sin")&&Math.abs(resProy["sin"])>=0.5?`<div class="cc-note">Hay proyectos <b>sin etapa</b> (sin fechas en Inicio/Cierre y sin etapa a mano): su resultado queda en la columna "Sin etapa", fuera de las etapas. Asignales la etapa en Proyectos \u00b7 CMV si corresponde.</div>`:"");
+  // Proyectos por etapa
+  const idP="etProyectos", ord=c=>typeof c==="number"?c:(c==="sin"?900:901);
+  const L=proy.slice().sort((a,b)=>ord(a.col)-ord(b.col)||b.res-a.res);
+  const celP=v=>`<td class="${cls(v)}" style="text-align:right">${Math.abs(v)<0.5?"\u2013":fmt(v)}</td>`;
+  document.getElementById(idP).innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idP,"Proyecto")}</th><th>Etapa</th><th>Inicio</th><th>Cierre</th><th>Ingresos</th><th>Gastos</th><th>Reclasif. a Inversión</th><th>Resultado</th></tr></thead><tbody>`+
+    L.map(x=>`<tr><td class="fz fz1" title="${esc(x.cod)}">${esc(x.desc)}</td><td>${typeof x.col==="number"?x.col+(x.origen==="sugerida"?' <span class="mut">(sug.)</span>':""):(x.col==="inv"?"Inversión":"Sin etapa")}</td><td>${esc(x.ini)||"\u2013"}</td><td>${esc(x.cie)||"\u2013"}</td>${celP(x.ing)}${celP(x.gas)}${celP(x.rec)}<td class="${cls(x.res)}" style="text-align:right"><b>${fmt(x.res)}</b></td></tr>`).join("")+`</tbody>`;
+  TP_FUENTE[idP]={rerender:()=>tpFiltrarFilas(idP),fijas:[]}; tpMejorar(idP);
+  const ult=(DATA.meses||[]).slice(-1)[0];
+  document.getElementById("etFoot").innerHTML="Importes en "+MONEDA_NOMBRE[cur]+" \u00b7 ingresos en positivo, gastos en negativo. Corte de estructura: la etapa 1 llega hasta "+mesLabel(ETAPAS_CORTES[0])+" (hoy fijo; se podr\u00e1 cambiar en un paso siguiente). "+(ult?"El \u00faltimo mes cargado ("+mesLabel(ult)+") puede estar incompleto: afecta el \u00faltimo mes de la \u00faltima etapa y el promedio por mes. ":"")+"\u201cSugerida\u201d = etapa tomada de las fechas Inicio/Cierre porque no se fij\u00f3 a mano. Los proyectos reclasificados a Inversi\u00f3n muestran su resultado sin lo reclasificado.";
+}
+window.renderEtapas=renderEtapas;
+(function(){ const c=document.getElementById("etCur"); if(c) c.addEventListener("change",renderEtapas); })();
 async function initCMV(){
   await loadProjOv();
   const allm=PROJ_DATA.meses,cd=document.getElementById("cmvDesde"),ch=document.getElementById("cmvHasta");
