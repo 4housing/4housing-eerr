@@ -201,6 +201,12 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
 #ptoFilterPop .btn:last-child{background:#fff!important;color:#5f7a4e!important;border:1px solid #d3d0c4!important}
 #ptoFilterPop .btn:last-child:hover{background:#f4f2ea!important}
 .ptofbtn{margin-left:2px}
+#invSugPop{position:absolute;z-index:9999;background:#fff;border:1px solid #d3d0c4;border-radius:12px;box-shadow:0 10px 30px rgba(40,56,32,.18);padding:6px;max-height:260px;overflow:auto;font-size:12.5px}
+#invSugPop .inv-sug-it{padding:6px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;color:var(--ink)}
+#invSugPop .inv-sug-it:hover,#invSugPop .inv-sug-it.on{background:#eef3e9}
+#invSugPop .inv-sug-it.cur{color:#5f7a4e;font-weight:700}
+#invSugPop .inv-sug-it.sin{color:var(--muted);font-style:italic;border-bottom:1px solid var(--line);border-radius:8px 8px 0 0;margin-bottom:3px}
+#invSugPop .inv-sug-vacio{padding:8px 10px;color:var(--muted)}
 .pto-wrap{max-height:72vh;overflow:auto;}
 @media print{.pto-wrap{max-height:none;overflow:visible;}}
 #tabla thead th{position:sticky;top:0;z-index:5;background:#EDEBE1;box-shadow:inset 0 -1px 0 var(--line);}
@@ -4011,9 +4017,10 @@ window.moverConceptoInversion=moverConceptoInversion;
 /* Buscador de concepto (input + datalist, como el autocompletar de Excel): al entrar al campo se vacia para que la
    lista muestre todo y se pueda escribir una letra; si no se elige nada, vuelve el valor anterior. Solo se aceptan
    conceptos del diccionario (cerrado a proposito, para no duplicar el mismo tipo de inversion con nombres distintos). */
-function invConceptoFocus(el){ el.dataset.prev=el.value; el.placeholder=el.value||INV_SIN_ASIGNAR; el.value=""; }
-function invConceptoBlur(el){ if(el.value==="") el.value=el.dataset.prev||""; el.placeholder=INV_SIN_ASIGNAR; }
+function invConceptoFocus(el){ delete el.dataset.sug; el.dataset.prev=el.value; el.placeholder=el.value||INV_SIN_ASIGNAR; el.value=""; invSugActualizar(el); }
+function invConceptoBlur(el){ invSugCerrar(); if(el.value==="") el.value=el.dataset.prev||""; el.placeholder=INV_SIN_ASIGNAR; }
 function invConceptoCambio(el){
+  if(el.dataset.sug){ delete el.dataset.sug; return; } // ya se resolvio al elegir de la lista
   const clave=el.dataset.clave, prev=el.dataset.prev||"", v=el.value.trim(), up=v.toUpperCase();
   if(v===""){ el.value=prev; return; }
   if(up===INV_SIN_ASIGNAR.toUpperCase()){ asignarConceptoInversion(clave,""); return; }
@@ -4026,6 +4033,37 @@ function invConceptoCambio(el){
   if(!m){ alert("No hay un concepto que coincida con \u201C"+v+"\u201D (o hay m\u00E1s de uno). Eleg\u00ED uno de la lista, o agregalo arriba con \u00ABAgregar concepto\u00BB."); el.value=prev; return; }
   asignarConceptoInversion(clave,m);
 }
+/* Lista de sugerencias propia para el concepto (reemplaza el desplegable nativo del datalist, que no se puede estilizar):
+   tarjeta blanca con letra chica, se filtra mientras se escribe, flechas + Enter, clic o Esc. Mismo aspecto que el filtro de columna. */
+const INV_SUG={el:null,idx:-1,items:[]};
+function invSugCerrar(){ const p=document.getElementById("invSugPop"); if(p) p.remove(); INV_SUG.el=null; INV_SUG.idx=-1; INV_SUG.items=[]; }
+function invSugActualizar(el){
+  const q=(el.value||"").trim().toUpperCase(), todos=[INV_SIN_ASIGNAR].concat(INVERSION_CONCEPTOS);
+  const items=q?todos.filter(c=>c.toUpperCase().startsWith(q)).concat(todos.filter(c=>!c.toUpperCase().startsWith(q)&&c.toUpperCase().includes(q))):todos;
+  INV_SUG.el=el; INV_SUG.items=items; INV_SUG.idx=-1;
+  let p=document.getElementById("invSugPop");
+  if(!p){ p=document.createElement("div"); p.id="invSugPop"; document.body.appendChild(p); }
+  const actual=el.dataset.prev||"";
+  p.innerHTML=items.length?items.map((c,i)=>`<div class="inv-sug-it${c===actual?" cur":""}${c===INV_SIN_ASIGNAR?" sin":""}" data-i="${i}" onmousedown="event.preventDefault();invSugElegir(${i})">${esc(c)}${c===actual?" \u2713":""}</div>`).join(""):`<div class="inv-sug-vacio">Sin coincidencias</div>`;
+  const r=el.getBoundingClientRect(); p.style.minWidth=Math.max(240,Math.round(r.width))+"px";
+  p.style.top=(window.scrollY+r.bottom+3)+"px"; p.style.left=(window.scrollX+Math.max(8,Math.min(r.left,document.documentElement.clientWidth-p.offsetWidth-8)))+"px";
+}
+function invSugMarcar(i){
+  const p=document.getElementById("invSugPop"); if(!p) return; INV_SUG.idx=i;
+  p.querySelectorAll(".inv-sug-it").forEach((d,k)=>d.classList.toggle("on",k===i));
+  const on=p.querySelector(".inv-sug-it.on"); if(on) on.scrollIntoView({block:"nearest"});
+}
+function invSugElegir(i){
+  const el=INV_SUG.el, c=INV_SUG.items[i]; if(!el||c==null) return;
+  el.value=c; invSugCerrar(); invConceptoCambio(el); if(document.body.contains(el)){ el.dataset.sug="1"; el.blur(); } // la marca evita que el "change" nativo del blur repita la asignacion
+}
+function invSugTecla(ev,el){
+  if(ev.key==="Escape"){ invSugCerrar(); el.value=""; el.blur(); return; }
+  if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){ ev.preventDefault(); if(!document.getElementById("invSugPop")) invSugActualizar(el); const n=INV_SUG.items.length; if(!n) return; invSugMarcar(ev.key==="ArrowDown"?(INV_SUG.idx+1)%n:(INV_SUG.idx<=0?n-1:INV_SUG.idx-1)); return; }
+  if(ev.key==="Enter"){ ev.preventDefault(); if(INV_SUG.idx>=0) invSugElegir(INV_SUG.idx); else if(INV_SUG.items.length===1) invSugElegir(0); else { const v=(el.value||"").trim().toUpperCase(), k=INV_SUG.items.findIndex(c=>c.toUpperCase()===v); if(k>=0) invSugElegir(k); } }
+}
+window.invSugActualizar=invSugActualizar; window.invSugElegir=invSugElegir; window.invSugTecla=invSugTecla; window.invSugCerrar=invSugCerrar;
+window.addEventListener("scroll",ev=>{ if(INV_SUG.el&&!(ev.target&&ev.target.id==="invSugPop")) invSugCerrar(); },true);
 window.invConceptoFocus=invConceptoFocus; window.invConceptoBlur=invConceptoBlur; window.invConceptoCambio=invConceptoCambio;
 /* Nombre completo del proyecto/modulo para la tabla "Reclasificado": el del crudo (se guarda en AJUSTE_INVERSION.detalle[c].nombre);
    si el ajuste es anterior a esa columna, se usa el de PROJ_DATA.aperturas o, como ultimo recurso, el codigo solo. */
@@ -4315,7 +4353,7 @@ function renderInversionDetalleTabla(){
   const visibles=INVERSION_DETALLE.filter(d=>invEnRango(d.mes)&&invFilaPasa(d));
   const filas=visibles.slice().sort((a,b)=>a.mes<b.mes?1:a.mes>b.mes?-1:0).map(d=>{
     const actual=conceptoDe(d.clave);
-    return `<tr${actual?"":' class="neg"'}><td>${mesLabel(d.mes)}</td><td>${esc(d.tipoComprobante)} ${esc(d.comprobante)}</td><td>${esc(d.descCuenta)}</td><td>${esc(d.leyenda)}</td><td style="text-align:right">${invFmt(d[INV_CUR_KEY[ci]]||0,ci)}</td><td><input class="inv-concepto" list="invConceptosList" autocomplete="off" value="${esc(actual)}" placeholder="(sin asignar)" data-clave="${esc(d.clave)}" onfocus="invConceptoFocus(this)" onblur="invConceptoBlur(this)" onchange="invConceptoCambio(this)"></td></tr>`;
+    return `<tr${actual?"":' class="neg"'}><td>${mesLabel(d.mes)}</td><td>${esc(d.tipoComprobante)} ${esc(d.comprobante)}</td><td>${esc(d.descCuenta)}</td><td>${esc(d.leyenda)}</td><td style="text-align:right">${invFmt(d[INV_CUR_KEY[ci]]||0,ci)}</td><td><input class="inv-concepto" autocomplete="off" value="${esc(actual)}" placeholder="(sin asignar)" data-clave="${esc(d.clave)}" onfocus="invConceptoFocus(this)" onblur="invConceptoBlur(this)" onchange="invConceptoCambio(this)" oninput="invSugActualizar(this)" onkeydown="invSugTecla(event,this)"></td></tr>`;
   }).join("");
   const dl=document.getElementById("invConceptosList");
   if(dl) dl.innerHTML=["(sin asignar)"].concat(INVERSION_CONCEPTOS).map(c=>`<option value="${esc(c)}"></option>`).join("");

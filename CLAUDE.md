@@ -71,8 +71,14 @@ Toda tabla nueva (de esta app o de cualquier otra cosa que se pida) tiene SIEMPR
 2. **Columnas redimensionables** arrastrando el borde del encabezado (`colResizeInit`; el ancho queda en el navegador).
 3. Botón **"Ajustar columnas"** (ancho según el contenido, `autoFitTable`) y botón **"Restaurar columnas"** (vuelve al ancho
    original, `tpRestaurar`).
-4. **Filtro tipo Excel con buscador** (embudo en el encabezado, `tpTh` / `tpAbrirFiltro`) y botón "Quitar filtro".
+4. **Filtro tipo Excel con buscador** (caret `▾` en el encabezado, `tpTh` / `tpAbrirFiltro`) y botón "Quitar filtro". El popup
+   tiene el mismo aspecto que en la app de Compras: tarjeta redondeada, buscador, "(Seleccionar todo)", **Aplicar** verde y **Limpiar**
+   blanco con borde (se estila por CSS en `#ptoFilterPop`, todos los filtros de columna lo comparten).
 5. Las etiquetas de la primera columna van en una sola línea siempre que se pueda (letra chica antes que dos líneas).
+
+**Elegir un valor de una lista cerrada dentro de una tabla** (ej. el concepto de cada fila del detalle de Inversiones): no usar el
+desplegable nativo (`<select>` / `<datalist>`: letra grande y sin estilo). Usar una lista propia que sugiere mientras se escribe
+(`invSugActualizar`: tarjeta blanca, letra chica, flechas + Enter, clic o Esc), con el mismo estilo que el filtro.
 
 Receta: HTML con barra de botones + `<div class="table-wrap eerr-wrap"><table id="X"></table></div>`; al final del render, registrar
 `TP_FUENTE.X={rerender:renderX}` y llamar `tpMejorar("X")` (ver la solapa Inversiones). Si una tabla ya tiene filtros propios por columna
