@@ -242,6 +242,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
 .cmin{border:1px solid var(--line);border-radius:6px;padding:3px 5px;font-size:11px;text-align:right;width:80px;font-variant-numeric:tabular-nums;}
 .cmin.txt{width:62px;text-align:center;}
 .cmin:disabled{background:#F1ECE0;color:var(--muted);cursor:not-allowed;}
+#cmvTabla input.etapa-sug{color:#8a8a8a;font-style:italic;}#cmvTabla input.etapa-man{font-weight:700;}#cmvTabla input.etapa-sug:disabled,#cmvTabla input.etapa-man:disabled{color:var(--ink);}#cmvTabla input.etapa-sug:disabled{color:#8a8a8a;}
 .cmvsmall{font-size:11px;color:var(--muted);}
 #cmvTabla td.fzc2,#cmvTabla th.fzc2{position:sticky;left:170px;z-index:2;background:var(--card);min-width:62px;max-width:62px;}
 #cmvTabla thead th.fzc,#cmvTabla thead th.fzc2{z-index:9;background:#EDEBE1;}
@@ -2805,6 +2806,24 @@ async function saveProjOv(){try{await window.storage.set("cmv_overrides",JSON.st
 function pjOv(c){return PROJ_OV.proj[c]||(PROJ_OV.proj[c]={});}
 function rwOv(c,m){const k=c+"|"+m;return PROJ_OV.row[k]||(PROJ_OV.row[k]={});}
 function effProj(cod){const f=CMV_CARGA.periodos[cod]||{},o=PROJ_OV.proj[cod]||{};return{inicio:o.inicio!==undefined?o.inicio:(f.inicio||""),cierre:o.cierre!==undefined?o.cierre:(f.cierre||""),inv:o.inv!==undefined?o.inv:!!f.inv};}
+/* Etapas del analisis (a pedido de Micaela, 2026-12): cada proyecto pertenece a UNA etapa segun donde se trabajo realmente
+   (no segun el mes en que se facturo). ETAPAS_CORTES = ultimo mes (inclusive) de cada etapa; la siguiente arranca al mes
+   siguiente (hoy: etapa 1 hasta mar-25; etapa 2 desde abr-25; un nuevo corte crea la etapa 3). La etapa SUGERIDA sale de las
+   fechas Inicio/Cierre del proyecto (la etapa en la que cae la mayoria de sus meses; empate: la mas reciente). La etapa MANUAL
+   (campo Etapa de la tabla de CMV, PROJ_OV.proj[cod].etapa) siempre manda sobre la sugerida. */
+let ETAPAS_CORTES=["2025-03"];
+function etapaDeMes(ym){ let e=1; ETAPAS_CORTES.forEach(c=>{ if(ym>c) e++; }); return e; }
+function etapaSugerida(cod){
+  const ef=effProj(cod), i=parseMMAAAA(ef.inicio), c=parseMMAAAA(ef.cierre);
+  if(i===null&&c===null) return 0;
+  let lo=i!==null?i:c, hi=c!==null?c:i; if(hi<lo){ const t=lo; lo=hi; hi=t; }
+  const cuenta={}; let y=Math.floor(lo/100), m=lo%100, guard=0;
+  while((y*100+m)<=hi&&guard++<600){ const e=etapaDeMes(y+"-"+String(m).padStart(2,"0")); cuenta[e]=(cuenta[e]||0)+1; if(++m>12){ m=1; y++; } }
+  let mejor=0, n=-1; Object.keys(cuenta).map(Number).sort((a,b)=>a-b).forEach(e=>{ if(cuenta[e]>=n){ n=cuenta[e]; mejor=e; } });
+  return mejor;
+}
+function etapaManual(cod){ const e=+((PROJ_OV.proj[cod]||{}).etapa); return e>0?e:0; }
+function etapaEfectiva(cod){ return etapaManual(cod)||etapaSugerida(cod); }
 function effRow(cod,mov){
   const k=cod+"|"+mov,o=PROJ_OV.row[k]||{};
   // Antes de cargar el historico (arranca en abril/2025) el saldo anterior venia de CMV_CARGA.saldos
@@ -2853,6 +2872,8 @@ function renderCMV(){
     const chk=`<input type="checkbox" class="cinv" data-cod="${esc(cod)}" data-field="inv"${ep.inv?" checked":""}${dis}>`;
     const ini=`<input class="cmin txt" data-cod="${esc(cod)}" data-field="inicio" value="${esc(ep.inicio||"")}" placeholder="MM/AAAA"${dis}>`;
     const cie=`<input class="cmin txt" data-cod="${esc(cod)}" data-field="cierre" value="${esc(ep.cierre||"")}" placeholder="MM/AAAA"${dis}>`;
+    const eM=ap.es_bucket?0:etapaManual(cod), eS=ap.es_bucket?0:etapaSugerida(cod);
+    const etp=ap.es_bucket?"":`<input class="cmin txt ${eM?"etapa-man":"etapa-sug"}" data-cod="${esc(cod)}" data-field="etapa" value="${eM||eS||""}" placeholder="\u2013" title="${eM?"Etapa fijada a mano (borr\u00e1 el n\u00famero para volver a la sugerida)":(eS?"Etapa sugerida por las fechas de Inicio/Cierre: escrib\u00ed un n\u00famero para fijarla":"Sin fechas: no hay etapa sugerida")}"${dis}>`;
     return `<tr><td class="fzc" title="${esc(ap.desc)}">${ap.desc}</td><td class="fzc2">${mov==="INGRESOS"?"Ingreso":"Gasto"}</td><td class="cinvcol">${chk}</td>`+cells+
       `<td><b>${fmt(totP)}</b></td>`+
       `<td><input class="cmin" data-cod="${esc(cod)}" data-mov="${mov}" data-field="usd" value="${fmt(ro.usd||0)}"${dis}></td>`+
@@ -2860,7 +2881,7 @@ function renderCMV(){
       `<td class="cmvsmall">${fmt(ptoP)}</td>`+
       `<td><input class="cmin" data-cod="${esc(cod)}" data-mov="${mov}" data-field="saldoAnt" value="${fmt(ro.saldoAnt||0)}"${dis}></td>`+
       `<td>${fmt(saldoC)}</td><td><b>${fmt(sumA)}</b></td><td><b>${fmt(dif)}</b></td>`+
-      `<td>${ini}</td><td>${cie}</td></tr>`;
+      `<td>${ini}</td><td>${cie}</td><td>${etp}</td></tr>`;
   }).join("");
   const mh=meses.map(m=>`<th>${mesLabel(m)}</th>`).join(""),cn=["$","USD of","USD bill","AXI"][cur];
   const totCells=tM.map(v=>`<td>${fmt(v)}</td>`).join("");
@@ -2870,13 +2891,15 @@ function renderCMV(){
   let recA=0;Object.values((AJUSTE_INVERSION&&AJUSTE_INVERSION.detalle)||{}).forEach(d=>{if(A_GR.indexOf(d.origen)<0)return;meses.forEach(m=>{const v=(d.porMes||{})[m];if(v)recA+=(+v[cur]||0);});});
   const recExpl=-SIGN*recA,difSin=difC-recExpl,ccOk=Math.abs(difSin)<Math.max(1,Math.abs(eerrA)*0.001),difClass=ccFilt?"":(ccOk?"cc-ok":"cc-warn"),ccEl=document.getElementById("cmvControl");if(ccEl)ccEl.innerHTML=`<div class="cc-h">Control de cuadre \u00b7 ${cn}</div><div class="cc-grid"><div class="cc-cell"><span>A) VENTAS + A) CMV (EERR)</span><b>${fmt(eerrA)}</b></div><div class="cc-cell"><span>Suma proyectos (CMV)</span><b>${fmt(cmvTot)}</b></div>${Math.abs(recExpl)>=0.5?`<div class="cc-cell"><span>Reclasificado a Inversi\u00f3n (desde A)</span><b>${fmt(recExpl)}</b></div>`:""}<div class="cc-cell ${difClass}"><span>${Math.abs(recExpl)>=0.5?"Diferencia sin explicar":"Diferencia"}</span><b>${fmt(Math.abs(difSin)<0.5?0:difSin)}</b></div></div>`+(ccFilt?`<div class="cc-note">La diferencia incluye proyectos excluidos por filtro de ejecuci\u00f3n o inversi\u00f3n.</div>`:(ccOk?`<div class="cc-note cc-okt">\u2713 Cuadra con la l\u00ednea A del EERR${Math.abs(recExpl)>=0.5?" (descontado lo reclasificado a Inversi\u00f3n)":""}.</div>`:`<div class="cc-note cc-warnt">Revisar: el Aux3 de proyectos no cuadra con la l\u00ednea A del EERR${Math.abs(recExpl)>=0.5?" (ya descontado lo reclasificado a Inversi\u00f3n)":""}.</div>`));
   if(ccEl&&!ccFilt&&!ccOk){ try{ renderCMVDetalleDescuadre(ccEl,meses,cur,tM); }catch(e){ console.warn("detalle descuadre:",e); } }
-  const foot=`<tr><td class="fzc">TOTAL</td><td class="fzc2"></td><td class="cinvcol"></td>${totCells}<td>${fmt(tTot)}</td><td>${fmt(tPU)}</td><td></td><td>${fmt(tPP)}</td><td>${fmt(tSA)}</td><td>${fmt(tSC)}</td><td>${fmt(tSum)}</td><td>${fmt(tDif)}</td><td></td><td></td></tr>`;
-  document.getElementById("cmvTabla").innerHTML=`<thead><tr><th class="fzc">${tpTh("cmvTabla","Proyecto")} <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th><th class="fzc2">I/G</th><th class="cinvcol" title="Inversi\u00f3n">I</th>${mh}<th>Total per\u00edodo<br><small style="font-weight:400;opacity:.65">en ${MONEDA_NOMBRE[cur]}</small></th><th>Pto USD</th><th>Pto TC</th><th>Pto $</th><th>Saldo ant.</th><th>S.ant ${cn}</th><th>Sumat acum.</th><th>Dif. Pto \u2212 Sumat</th><th>Inicio</th><th>Cierre</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot>`;
+  const foot=`<tr><td class="fzc">TOTAL</td><td class="fzc2"></td><td class="cinvcol"></td>${totCells}<td>${fmt(tTot)}</td><td>${fmt(tPU)}</td><td></td><td>${fmt(tPP)}</td><td>${fmt(tSA)}</td><td>${fmt(tSC)}</td><td>${fmt(tSum)}</td><td>${fmt(tDif)}</td><td></td><td></td><td></td></tr>`;
+  document.getElementById("cmvTabla").innerHTML=`<thead><tr><th class="fzc">${tpTh("cmvTabla","Proyecto")} <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th><th class="fzc2">I/G</th><th class="cinvcol" title="Inversi\u00f3n">I</th>${mh}<th>Total per\u00edodo<br><small style="font-weight:400;opacity:.65">en ${MONEDA_NOMBRE[cur]}</small></th><th>Pto USD</th><th>Pto TC</th><th>Pto $</th><th>Saldo ant.</th><th>S.ant ${cn}</th><th>Sumat acum.</th><th>Dif. Pto \u2212 Sumat</th><th>Inicio</th><th>Cierre</th><th>Etapa</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot>`;
   // Estandar de tablas (CLAUDE.md): columnas redimensionables + filtro por proyecto. El TOTAL (pie) sigue siendo el de todos los proyectos.
   try{ TP_FUENTE.cmvTabla={rerender:()=>tpFiltrarFilas("cmvTabla"),fijas:[]}; tpMejorar("cmvTabla"); }catch(e){ console.warn("cmv estandar:",e); }
   const histAnt=PROJ_DATA.meses.length&&PROJ_DATA.meses[0]<"2025-04";
   const saldoTxt=histAnt?"Saldo anterior = saldo previo al inicio del hist\u00f3rico cargado ("+mesLabel(PROJ_DATA.meses[0])+"), tomado del bot\u00f3n \u2018Cargar saldo anterior\u2019 para los proyectos que lo necesitan.":("Saldo anterior precargado del archivo al 31/03/2025 (oficial "+fmtTC(CONV.oficial)+" \u00b7 blue "+fmtTC(CONV.blue)+").");
-  document.getElementById("cmvFoot").innerHTML="Importes en "+MONEDA_NOMBRE[cur]+". Ingresos en positivo y gastos en negativo (como el EERR). Pto = USD \u00d7 TC (manual). "+saldoTxt+" Sumat acum. = saldo anterior + total del per\u00edodo. Columna I = inversi\u00f3n: tild\u00e1 'Excluir del costo' para sacar esas filas (tambi\u00e9n del total). El filtro 'Proy. ejecutados' incluye todo proyecto que se cruce al menos un mes con el rango; los que no tienen fecha cargada siempre aparecen.";
+  const resEt={}; let sinEt=0; aps.filter(x=>!x.es_bucket).forEach(x=>{const e=etapaEfectiva(x.codigo); if(e) resEt[e]=(resEt[e]||0)+1; else sinEt++;});
+  const etTxt=" Etapas (columna Etapa; en gris = sugerida por las fechas, en negrita = fijada a mano): "+Object.keys(resEt).sort((a,b)=>a-b).map(e=>"etapa "+e+": "+resEt[e]+" proyecto(s)").join(" \u00b7 ")+(sinEt?" \u00b7 sin etapa (sin fechas): "+sinEt:"")+". Corte actual: etapa 1 hasta "+mesLabel(ETAPAS_CORTES[0])+".";
+  document.getElementById("cmvFoot").innerHTML="Importes en "+MONEDA_NOMBRE[cur]+". Ingresos en positivo y gastos en negativo (como el EERR). Pto = USD \u00d7 TC (manual). "+saldoTxt+" Sumat acum. = saldo anterior + total del per\u00edodo. Columna I = inversi\u00f3n: tild\u00e1 'Excluir del costo' para sacar esas filas (tambi\u00e9n del total)."+etTxt+" El filtro 'Proy. ejecutados' incluye todo proyecto que se cruce al menos un mes con el rango; los que no tienen fecha cargada siempre aparecen.";
 }
 /* Detalle del descuadre (solo aparece si el Control de cuadre no cierra): (1) por mes, EERR vs proyectos vs reclasificado, calculado
    en vivo; (2) por asiento, lo guardado en la ultima carga del crudo (CMV_DESCUADRE, en pesos). Las dos tablas siguen el estandar
@@ -2932,6 +2955,7 @@ async function initCMV(){
     if(!editableCMV)return;const t=e.target,cod=t.dataset.cod,mov=t.dataset.mov,field=t.dataset.field;if(!cod||!field)return;
     if(field==="inv")pjOv(cod).inv=t.checked;
     else if(field==="inicio"||field==="cierre")pjOv(cod)[field]=t.value;
+    else if(field==="etapa"){const v=parseInt(t.value,10);if(v>0)pjOv(cod).etapa=v;else delete pjOv(cod).etapa;}
     else rwOv(cod,mov)[field]=parseNum(t.value);
     saveProjOv();renderCMV();
   });
