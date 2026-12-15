@@ -122,6 +122,8 @@ td.over,.over{color:var(--cost);font-weight:700;}td.under,.under{color:var(--inc
 #invConcilTabla tr.inv-sub td{font-weight:700;border-top:1px solid var(--line);}
 #invConcilTabla tr.inv-sec td{font-size:10.5px;font-weight:700;color:#7a7360;background:#faf7ef;text-transform:uppercase;letter-spacing:.03em;}
 #invConceptoTabla tr.inv-sin td{color:#7a7360;font-style:italic;}
+#invConceptoTabla td.fz1,#invConcilTabla td.fz1{white-space:normal;overflow-wrap:anywhere;line-height:1.25;min-width:240px;max-width:320px;}
+.btn.on{outline:2px solid #2c7a2c;outline-offset:1px;}
 @media(max-width:880px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.grid3{grid-template-columns:1fr}}
 
 /* Reglas genericas para cualquier tabla "table.grid" con columnas fijas (sticky) -- antes estaban
@@ -503,8 +505,8 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="invRangoTodo()">Todo el período</button></div>
   </div>
   <h3>Inversiones por concepto</h3>
-  <div class="controls"><div class="ctl"><label>&nbsp;</label><button class="btn" onclick="invOrdenarPorMonto()">Ordenar por monto</button></div>
-    <div class="ctl"><label>&nbsp;</label><span class="mut" style="font-size:11.5px">También podés subir/bajar cada fila con ▲▼; el orden queda guardado.</span></div></div>
+  <div class="controls"><div class="ctl"><label>Orden</label><span><button class="btn on" id="invBtnOrig" onclick="invSetModoOrden('original')">Orden original</button> <button class="btn" id="invBtnMonto" onclick="invSetModoOrden('monto')">Por monto</button></span></div>
+    <div class="ctl"><label>&nbsp;</label><span class="mut" style="font-size:11.5px"><span id="invOrdenMsg"></span> También podés subir/bajar cada fila con ▲▼ (queda como orden manual y se guarda).</span></div></div>
   <div class="table-wrap"><table id="invConceptoTabla"></table></div>
   <div class="foot" id="invConceptoFoot"></div>
   <h3 style="margin-top:24px">Conciliación: cuánto fue directo y cuánto se reclasificó</h3>
@@ -3102,6 +3104,7 @@ async function guardarTodoEnSupabase(){
     guardarClave('INVERSION_ORDEN',INVERSION_ORDEN),
     guardarClave('EERR_SIN_GRUPO',EERR_SIN_GRUPO),
     guardarClave('INVERSION_PROY_CONCEPTO',INVERSION_PROY_CONCEPTO),
+    guardarClave('INVERSION_ORDEN_MODO',INVERSION_ORDEN_MODO),
   ]);
   return res.filter(r=>r&&!r.ok);
 }
@@ -3127,12 +3130,12 @@ function quitarCuentasPtoEliminadas(){
 }
 async function cargarTodoDesdeSupabase(){
   if(!sbClient) return false;
-  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo,esg,ipc]=await Promise.all([
+  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo,esg,ipc,iom]=await Promise.all([
     cargarClave('DATA'),cargarClave('CONFIG_PTO'),cargarClave('PROJ_DATA'),cargarClave('OVERRIDES'),cargarClave('PROJ_OV'),
     cargarClave('PROY_CTRL'),cargarClave('PROY_CTRL_OC'),cargarClave('PROY_CTRL_PF'),cargarClave('PROY_CTRL_MANUAL'),cargarClave('CMV_AVISOS'),
     cargarClave('HIST_LOCK'),cargarClave('TC_COMPROBANTE_OVERRIDE'),cargarClave('APERTURA_DETALLE'),cargarClave('APERTURA_ORDEN'),cargarClave('APERTURA_PTO'),
     cargarClave('APERTURA_AUX2_DETALLE'),cargarClave('APERTURA_ORDEN_AUX0N'),cargarClave('APERTURA_ESTRUCTURA_TOTAL'),
-    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN'),cargarClave('EERR_SIN_GRUPO'),cargarClave('INVERSION_PROY_CONCEPTO')
+    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN'),cargarClave('EERR_SIN_GRUPO'),cargarClave('INVERSION_PROY_CONCEPTO'),cargarClave('INVERSION_ORDEN_MODO')
   ]);
   let hubo=false;
   if(d&&d.grupos){ DATA.grupos=d.grupos; DATA.meses=completarMeses(d.meses||DATA.meses); unificarGrupoInversiones(); hubo=true; }
@@ -3169,6 +3172,7 @@ async function cargarTodoDesdeSupabase(){
   if(Array.isArray(invo)){ INVERSION_ORDEN=invo; hubo=true; }
   if(esg&&esg.porGrupo){ EERR_SIN_GRUPO=esg; hubo=true; }
   if(ipc&&typeof ipc==='object'&&!Array.isArray(ipc)){ INVERSION_PROY_CONCEPTO=ipc; hubo=true; }
+  if(iom==='original'||iom==='monto'||iom==='manual'){ INVERSION_ORDEN_MODO=iom; hubo=true; }
   return hubo; // false = todavia no hay nada guardado, se queda con el historico de muestra embebido
 }
 
@@ -3946,19 +3950,45 @@ function conceptosOrdenados(lista){
   const base=lista.filter(c=>c!==INV_SIN_ASIGNAR).sort((a,b)=>{ const pa=pos(a),pb=pos(b); return pa===pb?(a<b?-1:a>b?1:0):pa-pb; });
   return lista.includes(INV_SIN_ASIGNAR)?base.concat([INV_SIN_ASIGNAR]):base;
 }
+/* Orden de la tabla "Inversiones por concepto" (a pedido de Micaela, 2026-12): por defecto el ORIGINAL de su Excel;
+   tambien "por monto" (de mayor a menor en el rango visible) o "manual" (flechas, queda guardado). El modo se guarda en
+   INVERSION_ORDEN_MODO; el orden manual, en INVERSION_ORDEN. */
+const INV_ORDEN_ORIGINAL=["TERRENO LA HUELLA","TERRENO URUGUAY","IF4346 RE BUILDING TRAILERS","IF4352 PUESTA A PUNTO BASE NQN","IF4430 RE BUILDING TRAILERS II","PL0030 VDP","PL0050 CALLAO","PL0052 ESPINOSA","PL0058 3 DE FEBRERO","PL0063 CASA \"T\"","PL0072 MELIQUINA","PL0075 ROCAS NEGRAS","PL0105 CASA CA","PL0123 REFUGIO CAMPO","PL0092 OFICINA 3MTS","IF4252","IF4252 OF4HOU","IF4321","IF4321 SANITARIOS 4H","IF4389 PANEDILE","BASICO","DESINVERSION BASICOS","REEFERS","DESINVERSION REEFERS","LUDWIG","AH735JV","AUTOELEVADOR","GRUA","DESINVERSION GRUA","CNC","HERRAMIENTAS","DESARROLLO PRODUCTOS","INVERSION","LEASING","TALLER","OFICINA CABA","NOTEBOOKS","PERCHA","PROD EQUIDAD","STARLINK"];
+let INVERSION_ORDEN_MODO="original"; // "original" | "monto" | "manual"
+function invPosOriginal(c){
+  const u=String(c).toUpperCase();
+  let i=INV_ORDEN_ORIGINAL.findIndex(e=>e.toUpperCase()===u);
+  if(i<0) i=INV_ORDEN_ORIGINAL.findIndex(e=>!e.includes(" ")&&u.startsWith(e.toUpperCase()+" ")); // concepto "IF4252 ALGO" ocupa el lugar de "IF4252"
+  return i<0?Infinity:i;
+}
+function invOrdenarConceptos(lista,totalDe){
+  const sin=lista.filter(c=>c===INV_SIN_ASIGNAR), base=lista.filter(c=>c!==INV_SIN_ASIGNAR);
+  const alfa=(a,b)=>a<b?-1:a>b?1:0;
+  if(INVERSION_ORDEN_MODO==="manual") return conceptosOrdenados(lista);
+  if(INVERSION_ORDEN_MODO==="monto") base.sort((a,b)=>(Math.abs(totalDe(b))-Math.abs(totalDe(a)))||alfa(a,b));
+  else base.sort((a,b)=>{ const pa=invPosOriginal(a), pb=invPosOriginal(b); return pa===pb?alfa(a,b):pa-pb; });
+  return base.concat(sin);
+}
 function invConceptosPresentes(){
   const set=new Set();
   INVERSION_DETALLE.forEach(d=>{ const c=conceptoDe(d.clave); if(c) set.add(c); });
   Object.keys((AJUSTE_INVERSION&&AJUSTE_INVERSION.detalle)||{}).forEach(cod=>{ const c=INVERSION_PROY_CONCEPTO[cod]; if(c) set.add(c); });
   return [...set];
 }
+function invConceptosVisibles(meses,ci,D){
+  const val=(c,m)=>((D.dir[c]&&D.dir[c][m])||0)+((D.rec[c]&&D.rec[c][m])||0);
+  const lista=invConceptosPresentes().filter(c=>meses.some(m=>Math.abs(val(c,m))>=0.5));
+  return invOrdenarConceptos(lista,c=>meses.reduce((a,m)=>a+val(c,m),0));
+}
 function moverConceptoInversion(c,dir){
-  const presentes=conceptosOrdenados(invConceptosPresentes());
+  const meses=invMesesVisibles(), ci=invCurIdx();
+  const presentes=invConceptosVisibles(meses,ci,invDatosConcepto(meses,ci)).filter(x=>x!==INV_SIN_ASIGNAR);
   const i=presentes.indexOf(c), j=i+dir;
   if(i<0||j<0||j>=presentes.length) return;
   [presentes[i],presentes[j]]=[presentes[j],presentes[i]];
   INVERSION_ORDEN=presentes.concat(INVERSION_ORDEN.filter(x=>!presentes.includes(x)));
-  guardarClave('INVERSION_ORDEN',INVERSION_ORDEN);
+  INVERSION_ORDEN_MODO="manual";
+  guardarClave('INVERSION_ORDEN',INVERSION_ORDEN); guardarClave('INVERSION_ORDEN_MODO',INVERSION_ORDEN_MODO);
   renderInversionConceptoTabla();
 }
 window.moverConceptoInversion=moverConceptoInversion;
@@ -4024,22 +4054,20 @@ function invDatosConcepto(meses,ci){
   const sinDet={}; meses.forEach(m=>{ sinDet[m]=(tot[m]||0)-(recTot[m]||0)-(detTot[m]||0); });
   return {dir,rec,sinAsig,sinDet,tot};
 }
-function invOrdenarPorMonto(){
-  const ci=invCurIdx(), meses=invMesesVisibles(), D=invDatosConcepto(meses,ci);
-  const t=c=>Math.abs(meses.reduce((a,m)=>a+((D.dir[c]&&D.dir[c][m])||0)+((D.rec[c]&&D.rec[c][m])||0),0));
-  const presentes=invConceptosPresentes().sort((a,b)=>t(b)-t(a)||(a<b?-1:1));
-  INVERSION_ORDEN=presentes.concat(INVERSION_ORDEN.filter(x=>!presentes.includes(x)));
-  guardarClave('INVERSION_ORDEN',INVERSION_ORDEN);
+function invSetModoOrden(modo){
+  INVERSION_ORDEN_MODO=modo; guardarClave('INVERSION_ORDEN_MODO',INVERSION_ORDEN_MODO);
   renderInversionConceptoTabla();
 }
-window.invOrdenarPorMonto=invOrdenarPorMonto;
+window.invSetModoOrden=invSetModoOrden;
 function renderInversionConceptoTabla(){
   const tabla=document.getElementById("invConceptoTabla"); if(!tabla) return;
   const meses=invMesesVisibles(), ci=invCurIdx(), cl=INV_CUR_LBL[ci], foot=document.getElementById("invConceptoFoot");
   if(!meses.length){ tabla.innerHTML=`<tbody><tr><td class="mut" style="padding:16px">Sin inversiones en el período cargado.</td></tr></tbody>`; if(foot) foot.innerHTML=""; return; }
   const D=invDatosConcepto(meses,ci);
   const val=(c,m)=>((D.dir[c]&&D.dir[c][m])||0)+((D.rec[c]&&D.rec[c][m])||0);
-  const conceptos=conceptosOrdenados(invConceptosPresentes().filter(c=>meses.some(m=>Math.abs(val(c,m))>=0.5)));
+  const conceptos=invConceptosVisibles(meses,ci,D);
+  [["invBtnOrig","original"],["invBtnMonto","monto"]].forEach(([id,m])=>{ const b=document.getElementById(id); if(b) b.className="btn"+(INVERSION_ORDEN_MODO===m?" on":""); });
+  const lm=document.getElementById("invOrdenMsg"); if(lm) lm.textContent=INVERSION_ORDEN_MODO==="manual"?"Orden manual (flechas ▲▼).":(INVERSION_ORDEN_MODO==="monto"?"Ordenado por monto, de mayor a menor.":"Orden original.");
   const movibles=conceptos.filter(c=>c!==INV_SIN_ASIGNAR);
   const hdr=meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("");
   const celdas=f=>meses.map(m=>{ const v=f(m); return `<td class="mescol${signoCls(v)}" style="text-align:right">${Math.abs(v)>=0.5?invFmt(v,ci):"–"}</td>`; }).join("");
@@ -4083,10 +4111,10 @@ function renderInversionConcilTabla(){
   const celdas=f=>meses.map(m=>{ const v=f(m); return `<td class="mescol${signoCls(v)}" style="text-align:right">${Math.abs(v)>=0.5?invFmt(v,ci):"–"}</td>`; }).join("");
   const sum=f=>meses.reduce((a,m)=>a+f(m),0);
   const fila=(lbl,f,cls)=>`<tr${cls?` class="${cls}"`:""}><td class="fz fz1">${lbl}</td>${celdas(f)}<td class="fzr${signoCls(sum(f))}" style="text-align:right"><b>${invFmt(sum(f),ci)}</b></td></tr>`;
-  const seccion=t=>`<tr class="inv-sec"><td class="fz fz1" colspan="${meses.length+2}">${t}</td></tr>`;
+  const seccion=t=>`<tr class="inv-sec"><td class="fz fz1">${t}</td><td colspan="${meses.length+1}"></td></tr>`;
   let rows=fila("Enviado directo a Inversión (Tango)",m=>(tot[m]||0)-recTot(m));
   rows+=seccion("Reclasificado a Inversión (se restó de…)");
-  grupos.forEach(grp=>{ rows+=fila("&nbsp;&nbsp;desde "+esc(INV_ORIGEN_LBL[grp]||grp),m=>g(grp,m)); });
+  grupos.forEach(grp=>{ rows+=fila("&nbsp;&nbsp;desde "+esc(INV_ORIGEN_LBL[grp]||grp)+(grp==="A) VENTA"?" <span class=\"mut\">(importe a favor: resta)</span>":""),m=>g(grp,m)); });
   rows+=fila("Total reclasificado",recTot,"inv-sub");
   rows+=fila("Total invertido (= M) INVERSIONES del EERR)",m=>tot[m]||0,"inv-tot");
   rows+=seccion("Control: de qué se compone lo reclasificado");
@@ -4096,7 +4124,7 @@ function renderInversionConcilTabla(){
   rows+=fila("&nbsp;&nbsp;Facturas de proveedores y otros",m=>tp("OTROS",m));
   const sinDesg=m=>recTot(m)-tp("MO",m)-tp("CONS",m)-tp("PROD",m)-tp("OTROS",m);
   const haySinDesg=meses.some(m=>Math.abs(sinDesg(m))>=0.5);
-  if(haySinDesg) rows+=fila("&nbsp;&nbsp;Sin desglose <span class=\"mut\">(meses bloqueados cargados antes de este control)</span>",sinDesg);
+  if(haySinDesg) rows+=fila("&nbsp;&nbsp;Sin desglose <span class=\"mut\">(se completa al volver a cargar el crudo; los meses bloqueados viejos no se pueden desglosar)</span>",sinDesg);
   tabla.className="grid";
   tabla.innerHTML=`<thead><tr><th class="fz fz1">Concepto</th>${hdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`;
   const dif=meses.filter(m=>Math.abs(recTot(m)-(recDet[m]||0))>=1);
