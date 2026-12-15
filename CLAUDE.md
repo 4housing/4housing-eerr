@@ -61,3 +61,19 @@ proyectos, con datos de Tango). Parte del portal unificado 4housing.
 - HTML/JS: archivo completo actualizado, validado con `node --check`.
 - SQL: archivo `.sql` separado; nunca ejecutado contra producción sin que lo revise y
   corra una persona.
+
+## Estándar de tablas — OBLIGATORIO (pedido de Micaela, 2026-12)
+
+Toda tabla nueva (de esta app o de cualquier otra cosa que se pida) tiene SIEMPRE, sin que haya que pedirlo:
+
+1. **Encabezado inmovilizado** al bajar (la tabla va dentro de `.table-wrap.eerr-wrap`, que acota el alto, con `table.grid`
+   y las columnas de etiqueta como `.fz`).
+2. **Columnas redimensionables** arrastrando el borde del encabezado (`colResizeInit`; el ancho queda en el navegador).
+3. Botón **"Ajustar columnas"** (ancho según el contenido, `autoFitTable`) y botón **"Restaurar columnas"** (vuelve al ancho
+   original, `tpRestaurar`).
+4. **Filtro tipo Excel con buscador** (embudo en el encabezado, `tpTh` / `tpAbrirFiltro`) y botón "Quitar filtro".
+5. Las etiquetas de la primera columna van en una sola línea siempre que se pueda (letra chica antes que dos líneas).
+
+Receta: HTML con barra de botones + `<div class="table-wrap eerr-wrap"><table id="X"></table></div>`; al final del render, registrar
+`TP_FUENTE.X={rerender:renderX}` y llamar `tpMejorar("X")` (ver la solapa Inversiones). Si una tabla ya tiene filtros propios por columna
+(ej. el detalle de Inversiones), se mantienen y se le suman las demás cosas.
