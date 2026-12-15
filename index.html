@@ -159,7 +159,7 @@ table.grid tr.result td.fzr{background:#EDEBE1;}
    Proyectos·CMV (nombres de proyecto como "PL0076 2 LA COMARCA RESTAURANTE"): antes se cortaban con "..." y no
    se podia leer el nombre completo salvo pasando el mouse. */
 #pTabla td.fz1{white-space:normal;overflow-wrap:anywhere;line-height:1.25;}
-#cmvTabla tbody td.fzc{white-space:normal;overflow-wrap:anywhere;line-height:1.25;text-overflow:clip;}
+#cmvTabla tbody td.fzc{white-space:nowrap;text-overflow:ellipsis;}
 .fz2{min-width:44px;max-width:70px;text-align:center!important;}
 .fz3{min-width:52px;}
 .fz4{min-width:92px;}
@@ -210,7 +210,9 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
 .pto-wrap{max-height:72vh;overflow:auto;}
 @media print{.pto-wrap{max-height:none;overflow:visible;}}
 #tabla thead th{position:sticky;top:0;z-index:5;background:#EDEBE1;box-shadow:inset 0 -1px 0 var(--line);}
-#tabla tbody td:first-child{z-index:2;}
+#tabla tbody td:first-child{z-index:2;overflow:hidden;text-overflow:ellipsis;}
+#tabla th .col-resizer{position:absolute;top:0;right:0;width:8px;height:100%;cursor:col-resize;z-index:8;}
+#tabla th .col-resizer:hover,#tabla th .col-resizer.active{background:rgba(95,122,78,.25);}
 #tabla thead th:first-child{z-index:6;}
 .eerr-wrap{max-height:72vh;}
 @media print{.eerr-wrap{max-height:none;}}
@@ -238,6 +240,9 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
 .cinv{cursor:pointer;width:15px;height:15px;}
 #cmvTabla tfoot td{position:sticky;bottom:0;z-index:4;background:#EFE7D4;font-weight:700;border-top:2px solid #C9B98E;}
 #cmvTabla tfoot td.fzc,#cmvTabla tfoot td.fzc2{z-index:8;background:#EFE7D4;}
+#cmvTabla.cmv-ajustada td.fzc,#cmvTabla.cmv-ajustada th.fzc{max-width:none;}
+#cmvTabla th .col-resizer{position:absolute;top:0;right:0;width:8px;height:100%;cursor:col-resize;z-index:8;}
+#cmvTabla th .col-resizer:hover,#cmvTabla th .col-resizer.active{background:rgba(95,122,78,.25);}
 .invchk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);cursor:pointer;height:32px;}
 .cmin.txt{width:74px;text-align:center;}
 .cmvctrl{margin:10px 0;padding:12px 14px;background:#fff;border:1px solid #e6ddcb;border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
@@ -289,6 +294,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="ctl"><label for="to">Hasta</label><select id="to"></select></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="aplicarUltimoAnio('from','to',DATA.meses,recompute)">Último año</button></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" id="tablaCsv">Descargar Excel</button></div>
+    <div class="ctl"><label>&nbsp;</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('tabla')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('tabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn" id="tablaQF" style="display:none" onclick="tpFiltroLimpiar('tabla')">Quitar filtro</button></div></div>
   </div>
   <div id="sinGrupoAlerta" class="sg-alerta" style="display:none"></div>
   <div class="kpis" id="kpis"></div>
@@ -390,6 +396,9 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="bar">
       <div class="lock"><span id="cmvLockState">Edición bloqueada</span><button class="lockbtn" id="cmvLockBtn">Habilitar edición</button></div>
       <button class="btn" id="cmvCsv">Descargar Excel</button>
+      <button class="btn" onclick="autoFitTable('cmvTabla')">Ajustar columnas</button>
+      <button class="btn" onclick="tpRestaurar('cmvTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button>
+      <button class="btn" id="cmvTablaQF" style="display:none" onclick="tpFiltroLimpiar('cmvTabla')">Quitar filtro</button>
       <button class="btn" id="cmvPdf">Imprimir / PDF</button>
     </div>
     <div id="cmvControl" class="cmvctrl"></div>
@@ -671,7 +680,7 @@ function fila(nombre,chip,chipTxt,serie,meses,total,cls){
   return `<tr class="${cls||""}"><td>${label}</td>${tds}<td class="${total>=0?"pos":"neg"}"><b>${fmt(total)}</b></td></tr>`;
 }
 function renderTabla(pg,meses,b){
-  const head=`<thead><tr><th>Concepto <span style="font-weight:400;opacity:.65">(en ${monedaDe("cur").nombre})</span></th>${meses.map(m=>`<th>${mesLabel(m)}</th>`).join("")}<th>Total período</th></tr></thead>`;
+  const head=`<thead><tr><th>${tpTh("tabla","Concepto")} <span style="font-weight:400;opacity:.65">(en ${monedaDe("cur").nombre})</span></th>${meses.map(m=>`<th>${mesLabel(m)}</th>`).join("")}<th>Total período</th></tr></thead>`;
   let rows="";
   const secRow=tt=>rows+=`<tr class="section"><td colspan="${meses.length+2}"><span class="seclbl">${tt}</span></td></tr>`;
   const bloque=(sec,chip)=>pg.filter(x=>x.sec===sec).sort((a,b)=>ordenEnBloque(a.grupo)-ordenEnBloque(b.grupo)).forEach(x=>rows+=fila(x.grupo,chip,x.letra,x.serie,meses,x.tot));
@@ -688,6 +697,9 @@ function renderTabla(pg,meses,b){
   if(otrosNC.length){ secRow("Sin clasificar (revisar GRUPO_MOVIM)"); otrosNC.forEach(x=>rows+=fila(x.grupo,"","",x.serie,meses,x.tot)); }
   secRow("Excluidos del resultado");bloque("EXCLUIDO","c-exc");
   document.getElementById("tabla").innerHTML=head+"<tbody>"+rows+"</tbody>";
+  // Estandar de tablas (CLAUDE.md): columnas redimensionables + filtro por concepto. Los titulos de seccion y los subtotales/resultados
+  // no se ocultan (son resultados del periodo completo). El try cubre el arranque: TP_FUENTE se declara mas abajo en el script.
+  try{ TP_FUENTE.tabla={rerender:()=>tpFiltrarFilas("tabla"),fijas:["section","subtotal","result"]}; tpMejorar("tabla"); }catch(e){ console.warn("tabla estandar:",e); }
 }
 // Un solo formato de número y de tooltip para los tres gráficos (antes cada uno tenía el suyo:
 // baseOpts() formateaba distinto que chLinea, y el tooltip del eje "y" quedaba sin formatear
@@ -2211,8 +2223,15 @@ function ptoTh(label,col,rows){
 // null = la tabla esta oculta (display:none en algun ancestro, ej. otra sub-pestaña o pestaña):
 // getBoundingClientRect().width daria 0 para todo y calcularia mal, asi que en ese caso no se toca
 // nada -- se vuelve a llamar cuando la tabla se hace visible (showPtoSub).
+function ajustarStickyCmv(){
+  const t=document.getElementById("cmvTabla"); if(!t||t.offsetParent===null) return;
+  const th=t.querySelector("thead th.fzc"); if(!th) return;
+  let el=document.getElementById("cmvTablaStickyCSS"); if(!el){ el=document.createElement("style"); el.id="cmvTablaStickyCSS"; document.head.appendChild(el); }
+  el.textContent=`#cmvTabla td.fzc2,#cmvTabla th.fzc2{left:${th.getBoundingClientRect().width}px!important;}`; // I/G queda pegada a Proyecto aunque se le cambie el ancho
+}
 function actualizarStickyPto(tableId){
   tableId=tableId||"pTabla";
+  if(tableId==="cmvTabla"){ ajustarStickyCmv(); return; } // sus columnas fijas se llaman fzc/fzc2
   const table=document.getElementById(tableId); if(!table||table.offsetParent===null) return;
   const ths=[...table.querySelectorAll("thead th")];
   let acc=0,css="";
@@ -2395,6 +2414,7 @@ function autoFitTable(tableId){
   try{ localStorage.removeItem(colResizeSig(table)); }catch(e){}
   table.style.tableLayout='auto';
   if(tableId==="phTabla") table.style.width='auto';
+  if(tableId==="cmvTabla") table.classList.add("cmv-ajustada"); // sin tope de 170px en Proyecto: toma el ancho del nombre mas largo
   table.querySelectorAll('thead th').forEach(th=>{ th.style.width=''; th.style.maxWidth='none'; });
   requestAnimationFrame(()=>{
     actualizarStickyPto(tableId); actualizarStickyPtoDerecha(tableId);
@@ -2485,6 +2505,7 @@ document.addEventListener('mousemove', e=>{
   if(COLRESIZE_DRAG.table.id==="pTabla"){ actualizarStickyPto(); actualizarStickyPtoDerecha(); }
   else if(COLRESIZE_DRAG.table.id==="paTabla"){ sincronizarAnchoPtoConcepto(); }
   else if(COLRESIZE_DRAG.table.id==="phTabla"){ ajustarAnchoTablaHist(); }
+  else if(COLRESIZE_DRAG.table.id==="cmvTabla"){ ajustarStickyCmv(); }
 });
 document.addEventListener('mouseup', ()=>{
   if(!COLRESIZE_DRAG) return;
@@ -2785,7 +2806,7 @@ function valCur(arr,cur,ym){if(!arr)return 0;let v;if(cur===0)v=arr[0];else if(c
 function convAnt(ars,cur){if(cur===0)return ars;if(cur===1)return CONV.oficial?ars/CONV.oficial:0;if(cur===2)return CONV.blue?ars/CONV.blue:0;return ars*CONV.axi_mult;}
 function setLockCMV(s){editableCMV=s;const st=document.getElementById("cmvLockState"),b=document.getElementById("cmvLockBtn"),inp=null;if(st)st.textContent=editableCMV?"Edici\u00f3n habilitada":"Edici\u00f3n bloqueada";if(b){b.textContent=editableCMV?"Bloquear":"Habilitar edici\u00f3n";b.classList.toggle("open",editableCMV);}renderCMV();}
 function onLockCMV(){if(editableCMV){setLockCMV(false);return;}if(!puedeEditar("cmv"))return;setLockCMV(true);}
-function exportTablaGen(tid,fname){const t=document.getElementById(tid),rows=[];t.querySelectorAll("tr").forEach(tr=>{const head=tr.parentNode.tagName==="THEAD";let tds="";[...tr.children].forEach(td=>{const s=td.querySelector("select"),inp=td.querySelector("input");let v;if(s)v=s.value;else if(inp)v=inp.type==="checkbox"?(inp.checked?"S\u00ed":""):inp.value;else v=td.innerText.replace(/\s+/g," ").trim();let st="border:.5px solid #d8cba6;padding:4px 7px;";if(head)st+="background:#EDEBE1;font-weight:bold;text-align:center;";else st+=td.classList.contains("fzc")?"text-align:left;":"text-align:right;";const tag=head?"th":"td";tds+=`<${tag} style="${st}">${v}</${tag}>`;});rows.push(`<tr>${tds}</tr>`);});const html='<html><head><meta charset="utf-8"></head><body><table style="border-collapse:collapse;font-family:Calibri,Arial;font-size:11px">'+rows.join("")+'</table></body></html>';const blob=new Blob(['\uFEFF'+html],{type:"application/vnd.ms-excel"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fname+".xls";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(a.href);}
+function exportTablaGen(tid,fname){const t=document.getElementById(tid),rows=[];t.querySelectorAll("tr").forEach(tr=>{const head=tr.parentNode.tagName==="THEAD";let tds="";if(tr.dataset.tpOculta) return;[...tr.children].forEach(td=>{const s=td.querySelector("select"),inp=td.querySelector("input");let v;if(s)v=s.value;else if(inp)v=inp.type==="checkbox"?(inp.checked?"S\u00ed":""):inp.value;else v=td.innerText.replace(/\s*\u25BE\s*/g," ").replace(/\s+/g," ").trim();let st="border:.5px solid #d8cba6;padding:4px 7px;";if(head)st+="background:#EDEBE1;font-weight:bold;text-align:center;";else st+=td.classList.contains("fzc")?"text-align:left;":"text-align:right;";const tag=head?"th":"td";tds+=`<${tag} style="${st}">${v}</${tag}>`;});rows.push(`<tr>${tds}</tr>`);});const html='<html><head><meta charset="utf-8"></head><body><table style="border-collapse:collapse;font-family:Calibri,Arial;font-size:11px">'+rows.join("")+'</table></body></html>';const blob=new Blob(['\uFEFF'+html],{type:"application/vnd.ms-excel"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fname+".xls";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(a.href);}
 function renderCMV(){
   renderCMVAvisos();
   const cur=+document.getElementById("cmvCur").value;
@@ -2828,7 +2849,9 @@ function renderCMV(){
   const totCells=tM.map(v=>`<td>${fmt(v)}</td>`).join("");
   const A_GR=["A) VENTA","A) CMV VENTA"];let eerrA=0;DATA.grupos.forEach(g=>{if(A_GR.indexOf(g.grupo)>=0){meses.forEach(m=>{const s=g.serie[m];if(s)eerrA+=(cur===3?s[3]:s[cur]);});}});eerrA=SIGN*eerrA;const cmvTot=tM.reduce((s,v)=>s+v,0),difC=eerrA-cmvTot,ccFilt=(exclInv||filtra),ccOk=Math.abs(difC)<Math.max(1,Math.abs(eerrA)*0.001),difClass=ccFilt?"":(ccOk?"cc-ok":"cc-warn"),ccEl=document.getElementById("cmvControl");if(ccEl)ccEl.innerHTML=`<div class="cc-h">Control de cuadre \u00b7 ${cn}</div><div class="cc-grid"><div class="cc-cell"><span>A) VENTAS + A) CMV (EERR)</span><b>${fmt(eerrA)}</b></div><div class="cc-cell"><span>Suma proyectos (CMV)</span><b>${fmt(cmvTot)}</b></div><div class="cc-cell ${difClass}"><span>Diferencia</span><b>${fmt(difC)}</b></div></div>`+(ccFilt?`<div class="cc-note">La diferencia incluye proyectos excluidos por filtro de ejecuci\u00f3n o inversi\u00f3n.</div>`:(ccOk?`<div class="cc-note cc-okt">\u2713 Cuadra con la l\u00ednea A del EERR.</div>`:`<div class="cc-note cc-warnt">Revisar: el Aux3 de proyectos no cuadra con la l\u00ednea A del EERR.</div>`));
   const foot=`<tr><td class="fzc">TOTAL</td><td class="fzc2"></td><td class="cinvcol"></td>${totCells}<td>${fmt(tTot)}</td><td>${fmt(tPU)}</td><td></td><td>${fmt(tPP)}</td><td>${fmt(tSA)}</td><td>${fmt(tSC)}</td><td>${fmt(tSum)}</td><td>${fmt(tDif)}</td><td></td><td></td></tr>`;
-  document.getElementById("cmvTabla").innerHTML=`<thead><tr><th class="fzc">Proyecto <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th><th class="fzc2">I/G</th><th class="cinvcol" title="Inversi\u00f3n">I</th>${mh}<th>Total per\u00edodo<br><small style="font-weight:400;opacity:.65">en ${MONEDA_NOMBRE[cur]}</small></th><th>Pto USD</th><th>Pto TC</th><th>Pto $</th><th>Saldo ant.</th><th>S.ant ${cn}</th><th>Sumat acum.</th><th>Dif. Pto \u2212 Sumat</th><th>Inicio</th><th>Cierre</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot>`;
+  document.getElementById("cmvTabla").innerHTML=`<thead><tr><th class="fzc">${tpTh("cmvTabla","Proyecto")} <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th><th class="fzc2">I/G</th><th class="cinvcol" title="Inversi\u00f3n">I</th>${mh}<th>Total per\u00edodo<br><small style="font-weight:400;opacity:.65">en ${MONEDA_NOMBRE[cur]}</small></th><th>Pto USD</th><th>Pto TC</th><th>Pto $</th><th>Saldo ant.</th><th>S.ant ${cn}</th><th>Sumat acum.</th><th>Dif. Pto \u2212 Sumat</th><th>Inicio</th><th>Cierre</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot>`;
+  // Estandar de tablas (CLAUDE.md): columnas redimensionables + filtro por proyecto. El TOTAL (pie) sigue siendo el de todos los proyectos.
+  try{ TP_FUENTE.cmvTabla={rerender:()=>tpFiltrarFilas("cmvTabla"),fijas:[]}; tpMejorar("cmvTabla"); }catch(e){ console.warn("cmv estandar:",e); }
   const histAnt=PROJ_DATA.meses.length&&PROJ_DATA.meses[0]<"2025-04";
   const saldoTxt=histAnt?"Saldo anterior = saldo previo al inicio del hist\u00f3rico cargado ("+mesLabel(PROJ_DATA.meses[0])+"), tomado del bot\u00f3n \u2018Cargar saldo anterior\u2019 para los proyectos que lo necesitan.":("Saldo anterior precargado del archivo al 31/03/2025 (oficial "+fmtTC(CONV.oficial)+" \u00b7 blue "+fmtTC(CONV.blue)+").");
   document.getElementById("cmvFoot").innerHTML="Importes en "+MONEDA_NOMBRE[cur]+". Ingresos en positivo y gastos en negativo (como el EERR). Pto = USD \u00d7 TC (manual). "+saldoTxt+" Sumat acum. = saldo anterior + total del per\u00edodo. Columna I = inversi\u00f3n: tild\u00e1 'Excluir del costo' para sacar esas filas (tambi\u00e9n del total). El filtro 'Proy. ejecutados' incluye todo proyecto que se cruce al menos un mes con el rango; los que no tienen fecha cargada siempre aparecen.";
@@ -4100,15 +4123,19 @@ function invTotalesMes(meses,ci){
    Ver CLAUDE.md. TP_FILTRO[tabla] = etiquetas permitidas (sin entrada = sin filtro). */
 const TP_FILTRO={}, TP_FUENTE={};
 function tpPermite(id,et){ const f=TP_FILTRO[id]; return !f||f.includes(et); }
-function tpEtiqueta(td){ return td?(td.textContent||"").replace(/[▲▼]/g,"").replace(/\s+/g," ").trim():""; }
-function tpTh(id,label){
+function tpEtiqueta(td){
+  if(!td) return "";
+  const c=td.cloneNode(true); c.querySelectorAll(".chip").forEach(x=>x.remove()); // el chip con la letra del grupo no es parte del nombre
+  return (c.textContent||"").replace(/[▲▼]/g,"").replace(/\s+/g," ").trim();
+}
+function tpTh(id,label,suf){
   const act=!!TP_FILTRO[id];
-  return `${esc(label)} <span class="ptofbtn" style="cursor:pointer;user-select:none" title="Filtrar (con buscador)" onclick="tpAbrirFiltro('${id}',event)"><span style="font-size:11px;${act?"color:#5f7a4e;font-weight:700":"color:var(--muted)"}">▾</span></span>`;
+  return `${esc(label)}${suf||""} <span class="ptofbtn" style="cursor:pointer;user-select:none" title="Filtrar (con buscador)" onclick="tpAbrirFiltro('${id}',event)"><span style="font-size:11px;${act?"color:#5f7a4e;font-weight:700":"color:var(--muted)"}">▾</span></span>`;
 }
 function tpValores(id){
   const f=TP_FUENTE[id]; if(f&&f.valores) return f.valores();
   const t=document.getElementById(id), set=new Set();
-  if(t) t.querySelectorAll("tbody tr").forEach(tr=>{ if(tr.classList.contains("inv-tot")||tr.classList.contains("inv-sec")) return; const e=tpEtiqueta(tr.cells[0]); if(e) set.add(e); });
+  if(t) t.querySelectorAll("tbody tr").forEach(tr=>{ if(tpFija(id,tr)) return; const e=tpEtiqueta(tr.cells[0]); if(e) set.add(e); });
   return [...set];
 }
 function tpAbrirFiltro(id,ev){
@@ -4141,6 +4168,7 @@ function tpRestaurar(id){
   t.style.tableLayout=t.dataset.tl0||'';
   t.querySelectorAll('thead th').forEach(th=>{ th.style.width=th.dataset.w0||''; th.style.maxWidth=th.dataset.mw0||''; });
   if(id==="phTabla") ajustarAnchoTablaHist();
+  if(id==="cmvTabla") t.classList.remove("cmv-ajustada");
   if(id==="paTabla") ["paPtoTabla","paInfTabla"].forEach(x=>{ const o=document.getElementById(x); if(o){ try{ localStorage.removeItem(colResizeSig(o)); }catch(e){} } });
   requestAnimationFrame(()=>{
     actualizarStickyPto(id); actualizarStickyPtoDerecha(id);
@@ -4149,16 +4177,24 @@ function tpRestaurar(id){
 }
 /* Se llama al final de cada render de una tabla estandar: tiradores de columna, columnas fijas, filtro (en las tablas que
    no filtran por datos se ocultan las filas) y boton "Quitar filtro". */
+/* Filas que el filtro nunca oculta (totales, subtotales, titulos de seccion): por defecto las de Inversiones; cada tabla
+   puede declarar las suyas con TP_FUENTE[id].fijas (lista de clases de <tr>). */
+function tpFija(id,tr){ const c=(TP_FUENTE[id]&&TP_FUENTE[id].fijas)||["inv-tot","inv-sec"]; return c.some(k=>tr.classList.contains(k)); }
+/* Oculta las filas que no pasan el filtro (tablas que filtran por fila, no por dato) y muestra/oculta "Quitar filtro". */
+function tpFiltrarFilas(id){
+  const t=document.getElementById(id); if(!t) return;
+  if(!(TP_FUENTE[id]&&TP_FUENTE[id].datos)){
+    t.querySelectorAll("tbody tr").forEach(tr=>{ const oculta=!(tpFija(id,tr)||tpPermite(id,tpEtiqueta(tr.cells[0]))); tr.style.display=oculta?"none":""; if(oculta) tr.dataset.tpOculta="1"; else delete tr.dataset.tpOculta; });
+  }
+  const b=document.getElementById(id+"QF"); if(b) b.style.display=TP_FILTRO[id]?"":"none";
+}
 function tpMejorar(id){
   const t=document.getElementById(id); if(!t) return;
   colResizeInit(t);
-  if(!(TP_FUENTE[id]&&TP_FUENTE[id].datos)){
-    t.querySelectorAll("tbody tr").forEach(tr=>{ const fijo=tr.classList.contains("inv-tot")||tr.classList.contains("inv-sec"); tr.style.display=(fijo||tpPermite(id,tpEtiqueta(tr.cells[0])))?"":"none"; });
-  }
-  const b=document.getElementById(id+"QF"); if(b) b.style.display=TP_FILTRO[id]?"":"none";
+  tpFiltrarFilas(id);
   requestAnimationFrame(()=>{ actualizarStickyPto(id); actualizarStickyPtoDerecha(id); });
 }
-window.tpAbrirFiltro=tpAbrirFiltro; window.tpFiltroAplicar=tpFiltroAplicar; window.tpFiltroLimpiar=tpFiltroLimpiar; window.tpRestaurar=tpRestaurar;
+window.tpFiltrarFilas=tpFiltrarFilas; window.tpAbrirFiltro=tpAbrirFiltro; window.tpFiltroAplicar=tpFiltroAplicar; window.tpFiltroLimpiar=tpFiltroLimpiar; window.tpRestaurar=tpRestaurar;
 /* Inversiones por concepto (a pedido de Micaela, 2026-12): UNA sola tabla con todo lo invertido. Cada fila es un concepto;
    lo reclasificado a Inversion (desde CMV / Ventas / Costo Alquiler Modulo) y lo cargado directo a M) INVERSIONES para el
    mismo proyecto se suman en la misma linea, por el total (sin abrir mano de obra / consumibles / facturas: eso va
