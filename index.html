@@ -3024,11 +3024,32 @@ let ETAPAS_PROY=null, ETP_BORR=null, ETP_DIRTY=false, ETP_MSG={t:"",c:""};
 const ymAdd=(ym,n)=>{ let [y,m]=ym.split("-").map(Number); m+=n; y+=Math.floor((m-1)/12); m=((m-1)%12+12)%12+1; return y+"-"+String(m).padStart(2,"0"); };
 const ymDeMMAAAA=s=>{ const n=parseMMAAAA(s); return n===null?"":Math.floor(n/100)+"-"+String(n%100).padStart(2,"0"); };
 const ymAMMAAAA=ym=>ym&&/^\d{4}-\d{2}$/.test(ym)?ym.slice(5)+"/"+ym.slice(0,4):"";
+/* Conversion de moneda de la proyeccion: se carga en pesos / USD oficial / USD billete (etpMon) y se ve en cualquier moneda.
+   Cada mes tiene su tipo de cambio oficial y billete: sugerido = ultima cotizacion cargada en el diccionario (congelada al
+   empezar/guardar; no se actualiza sola) y pisable por mes. AXI: lo proyectado va en pesos, sin ajuste de inflacion. */
+const etpMon=b=>(b&&(b.moneda===1||b.moneda===2))?b.moneda:0;
+function etpTcHoy(){
+  const H=HIST_CAMBIARIO||{}, r={};
+  [["ofic","ofic_last"],["bill","bill_last"]].forEach(([k,kl])=>{ const f=H[kl], v=(f&&H[k])?H[k][f]:null;
+    if(v>0) r[k]={v:+v,f}; else if(LIVE_TC&&LIVE_TC[k]>0) r[k]={v:+LIVE_TC[k],f:LIVE_TC.fecha||"en vivo"}; else r[k]={v:null,f:""}; });
+  return r;
+}
+/* "2.000" o "1.450" = miles (como se muestran los importes); "1450,5" = decimal */
+const parseTc=x=>{ const q=String(x).trim(); return /^\d{1,3}(\.\d{3})+$/.test(q)?+q.replace(/\./g,""):parseNum(q); };
+function etpTc(b,k,m){ const o=b.tc&&b.tc[k]&&b.tc[k][m]; if(o>0) return +o; const s=(b.tcSug||etpTcHoy())[k]; return (s&&s.v>0)?+s.v:null; }
+function etpConv(b,Y,v,m,falta){ // v en la moneda de la proyeccion -> moneda Y de la vista (3=AXI: pesos sin ajustar)
+  const X=etpMon(b), y=(Y===1||Y===2)?Y:0; if(!v||X===y) return v;
+  const K={1:"ofic",2:"bill"}; let ars=v;
+  if(X){ const t=etpTc(b,K[X],m); if(!t){ falta.add(m); return 0; } ars=v*t; }
+  if(y){ const t=etpTc(b,K[y],m); if(!t){ falta.add(m); return 0; } return ars/t; }
+  return ars;
+}
 function etpGrupos(){ return ORDEN_EERR.filter(g=>ESTRUCTURA1.has(g)||SERVICIOS.has(g)); }
 function etpCfgDef(g){ if(g==="N) SUELDOS") return {metodo:"ult",n:3,fijo:0}; if(g==="O) IMPUESTOS"||SERVICIOS.has(g)) return {metodo:"manual",n:3,fijo:0}; return {metodo:"prom",n:3,fijo:0}; }
 function etpBorrador(){
   if(!ETP_BORR) ETP_BORR=JSON.parse(JSON.stringify(ETAPAS_PROY||{moneda:2,horizonte:"",cierraUltimo:false,nota:"",lineas:[],est:{}}));
   if(!ETP_BORR.horizonte){ const me=DATA.meses||[]; if(me.length) ETP_BORR.horizonte=ymAdd(me[me.length-1],5); }
+  ETP_BORR.moneda=etpMon(ETP_BORR); if(!ETP_BORR.tc) ETP_BORR.tc={ofic:{},bill:{}}; if(!ETP_BORR.tcSug) ETP_BORR.tcSug=etpTcHoy();
   return ETP_BORR;
 }
 function etpActual(){ return ETP_BORR||ETAPAS_PROY; }
@@ -3060,11 +3081,11 @@ function etpCalc(b,cur){
   });
   return {meses,abierto,ini,est,lineas,cerrados};
 }
-function etpAgregar(P,C){
+function etpAgregar(P,C,b,cur){
   const colDe=cod=>{ if(!cod) return C.nEt; const x=C.proy.find(q=>q.cod===cod); let c; if(x) c=x.col; else { const ef=effProj(cod); c=ef.inv?"inv":(etapaEfectiva(cod)||"sin"); } return typeof c==="number"?c:C.nEt; };
-  const A={ing:{},gas:{},est:{},otr:{},meses:{},cols:new Set()};
-  P.lineas.forEach(r=>{ if(!r.v) return; const c=colDe(r.l.cod), d=r.v>0?A.ing:A.gas; d[c]=(d[c]||0)+r.v; A.cols.add(c); });
-  etpGrupos().forEach(g=>{ const dst=SERVICIOS.has(g)?A.otr:A.est; dst[g]={}; P.meses.forEach(m=>{ const v=P.est[g].cel[m].v; if(!v) return; const c=Math.min(etapaDeMes(m),C.nEt); dst[g][c]=(dst[g][c]||0)+v; A.cols.add(c); }); });
+  const A={ing:{},gas:{},est:{},otr:{},meses:{},cols:new Set(),falta:new Set()}, cv=(v,m)=>etpConv(b,cur,v,m,A.falta);
+  P.lineas.forEach(r=>{ if(!r.v) return; const c=colDe(r.l.cod), d=r.v>0?A.ing:A.gas, v=cv(r.v,r.l.mes); d[c]=(d[c]||0)+v; A.cols.add(c); });
+  etpGrupos().forEach(g=>{ const dst=SERVICIOS.has(g)?A.otr:A.est; dst[g]={}; P.meses.forEach(m=>{ const v=cv(P.est[g].cel[m].v,m); if(!v) return; const c=Math.min(etapaDeMes(m),C.nEt); dst[g][c]=(dst[g][c]||0)+v; A.cols.add(c); }); });
   P.meses.forEach(m=>{ const c=Math.min(etapaDeMes(m),C.nEt); A.cols.add(c); if(m!==P.abierto) A.meses[c]=(A.meses[c]||0)+1; });
   return A;
 }
@@ -3073,7 +3094,7 @@ function etpAviso(cur){
   const el=document.getElementById("etAviso"); if(!el) return;
   const sv=ETAPAS_PROY; if(!sv||!sv.guardado){ el.innerHTML=""; return; }
   const me=DATA.meses||[], ult=me[me.length-1]||"", g=sv.guardado;
-  let h=`<div class="sg-alerta sg-suave">Proyección guardada el <b>${esc(etpFechaTxt(g))}</b>${g.quien?" por <b>"+esc(g.quien)+"</b>":""} \u00b7 hasta ${esc(mesLabel(sv.horizonte||ult))} \u00b7 en ${esc(MONEDA_NOMBRE[sv.moneda])}${ETP_DIRTY?' \u00b7 <b>hay cambios sin guardar</b>':""}.</div>`;
+  let h=`<div class="sg-alerta sg-suave">Proyección guardada el <b>${esc(etpFechaTxt(g))}</b>${g.quien?" por <b>"+esc(g.quien)+"</b>":""} \u00b7 hasta ${esc(mesLabel(sv.horizonte||ult))} \u00b7 en ${esc(MONEDA_NOMBRE[etpMon(sv)])}${ETP_DIRTY?' \u00b7 <b>hay cambios sin guardar</b>':""}.</div>`;
   const hayEst=etpGrupos().some(x=>((sv.est||{})[x]&&(sv.est[x].metodo||etpCfgDef(x).metodo))!=="manual"&&(Object.assign({},etpCfgDef(x),sv.est[x]||{}).metodo!=="manual"));
   const ya=me.filter(m=>g.ultimoMes&&m>=g.ultimoMes&&m<ult&&m<=sv.horizonte).filter(m=>{
     if((sv.lineas||[]).some(l=>l.mes===m&&Math.abs(+l.imp||0)>0)) return true;
@@ -3084,11 +3105,11 @@ function etpAviso(cur){
 }
 function etpPanel(P,b,C){
   const box=document.getElementById("etProy"); if(!box) return;
-  const ed=puedeEditar("etapas"), dis=ed?"":" disabled", sv=ETAPAS_PROY, cur=b.moneda;
+  const ed=puedeEditar("etapas"), dis=ed?"":" disabled", sv=ETAPAS_PROY, cur=etpMon(b);
   const me=DATA.meses||[], ult=me[me.length-1]||"";
   let h=`<div class="cc-h">Proyección</div>`;
   h+=`<div class="cc-note" style="margin:0 0 6px">${sv&&sv.guardado?`Última guardada el <b>${esc(etpFechaTxt(sv.guardado))}</b>${sv.guardado.quien?" por <b>"+esc(sv.guardado.quien)+"</b>":""}.`:"Todavía no hay una proyección guardada."}${ETP_DIRTY?' <b style="color:#b5462a">Hay cambios sin guardar.</b>':""}${ETP_MSG.t?` <span class="${ETP_MSG.c}">${esc(ETP_MSG.t)}</span>`:""}</div>`;
-  h+=`<div class="controls" style="margin:0 0 8px"><div class="ctl"><label>Moneda de la proyección</label><select data-k="cfg:moneda"${dis}>${MONEDA_NOMBRE.map((n,i)=>`<option value="${i}"${i===b.moneda?" selected":""}>${esc(n)}</option>`).join("")}</select></div>`+
+  h+=`<div class="controls" style="margin:0 0 8px"><div class="ctl"><label>Moneda de la proyección</label><select data-k="cfg:moneda"${dis}>${MONEDA_NOMBRE.slice(0,3).map((n,i)=>`<option value="${i}"${i===etpMon(b)?" selected":""}>${esc(n)}</option>`).join("")}</select></div>`+
     `<div class="ctl"><label>Proyectar hasta</label><input class="cmin txt" data-k="cfg:horizonte" value="${esc(ymAMMAAAA(b.horizonte))}" placeholder="MM/AAAA"${dis}></div>`+
     `<div class="ctl"><label>Mes abierto</label><label style="font-weight:400;display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0"><input type="checkbox" data-k="cfg:cierra"${b.cierraUltimo?" checked":""}${dis}> considerar cerrado ${esc(ult?mesLabel(ult):"el último mes")}</label></div>`+
     `<div class="ctl"><label>Nota general</label><input class="cmin" style="width:260px;text-align:left" data-k="cfg:nota" value="${esc(b.nota||"")}" placeholder="qué estoy proyectando"${dis}></div>`+
@@ -3097,7 +3118,9 @@ function etpPanel(P,b,C){
   const barra=id=>`<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" onclick="autoFitTable('${id}')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('${id}')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn" id="${id}QF" style="display:none" onclick="tpFiltroLimpiar('${id}')">Quitar filtro</button>`;
   h+=barra("etProyLineas")+`<button class="btn" data-act="agregar"${dis}>+ Agregar fila</button></div><div class="table-wrap eerr-wrap" style="max-height:320px"><table id="etProyLineas" class="grid"></table></div>`;
   h+=`<div class="cc-note" style="margin:12px 0 2px"><b>2. Estructura y otros resultados</b> (ingresos +, gastos \u2212, en ${esc(MONEDA_NOMBRE[cur])}). En gris, el valor propuesto por el método; escribí un número para pisarlo (queda en negrita) y borralo para volver al propuesto. ${P.abierto?`En <b>${esc(mesLabel(P.abierto))}</b> (mes abierto) se ve lo real y lo <b>adicional</b> que todavía no se cargó. `:""}Sueldos de junio y diciembre: se propone el mes anterior \u00d7 1,5. Impuestos y otros resultados: a mano, sin propuesta.</div>`;
-  h+=barra("etProyEst")+`</div><div class="table-wrap eerr-wrap" style="max-height:420px"><table id="etProyEst" class="grid"></table></div>`;
+  const sg=b.tcSug||etpTcHoy(), ftc=x=>x&&x.v>0?"$ "+fmtTC(x.v)+(x.f?" (al "+String(x.f).split("-").reverse().join("/")+")":""):"sin cotización cargada";
+  const tcNota=`<div class="cc-note" style="margin:2px 0 6px"><b>Tipos de cambio</b> (para ver la proyección en otra moneda; en gris el sugerido, que es la última cotización cargada: oficial ${esc(ftc(sg.ofic))}, billete ${esc(ftc(sg.bill))}). Escribí un valor en un mes para pisarlo (por ejemplo si preveés un salto) y borralo para volver al sugerido. Al guardar quedan congelados con la proyección. En ajustado por inflación lo proyectado se ve igual que en pesos, sin ajuste.</div>`;
+  h+=barra("etProyEst")+`<button class="btn" data-act="tcact"${dis} title="Vuelve a tomar la última cotización cargada como sugerida (lo que pisaste no se toca)">Actualizar sugeridos</button></div>${tcNota}<div class="table-wrap eerr-wrap" style="max-height:420px"><table id="etProyEst" class="grid"></table></div>`;
   box.innerHTML=h;
   // tabla de lineas
   const tl=document.getElementById("etProyLineas"), idL="etProyLineas";
@@ -3116,6 +3139,8 @@ function etpPanel(P,b,C){
   const mh=P.meses.map(m=>m===P.abierto?`<th>${mesLabel(m)} real</th><th>${mesLabel(m)} adicional</th>`:`<th>${mesLabel(m)}</th>`).join("");
   const segB=(g,e)=>`<div class="etp-seg">${[["ult","Últ."],["prom","Prom."],["fijo","Fijo"],["manual","Manual"]].map(([k,t])=>`<button class="${e.metodo===k?"on":""}" data-act="met:${esc(g)}:${k}"${dis} title="${k==="ult"?"Igual al último mes cerrado":k==="prom"?"Promedio de los últimos N meses cerrados":k==="fijo"?"Monto fijo por mes":"Sin propuesta: cargás vos"}">${t}</button>`).join("")}</div>`;
   const sumTot={};
+  const tcRow=(k,lbl)=>`<tr class="etp-tc"><td class="fz fz1">${lbl}</td><td></td><td></td><td></td>`+P.meses.map(m=>{ const ov=b.tc&&b.tc[k]&&b.tc[k][m]>0, v=etpTc(b,k,m), inp=`<td><input class="cmin ${ov?"etp-man":"etp-sug"}" data-k="tc:${k}:${m}" value="${v?fmtTC(v):""}" placeholder="s/d"${dis}></td>`; return m===P.abierto?`<td></td>${inp}`:inp; }).join("")+`<td></td><td></td></tr>`;
+  const rowsTc=tcRow("ofic","Tipo de cambio USD oficial")+tcRow("bill","Tipo de cambio USD billete");
   const rowsE=gs.map(g=>{ const x=P.est[g], e=x.cfg; let tot=0;
     const cells=P.meses.map(m=>{ const c=x.cel[m]; tot+=c.v;
       const inp=`<td><input class="cmin ${c.propuesto?"etp-sug":"etp-man"}" data-k="e:${esc(g)}:${m}" value="${Math.abs(c.v)<0.5&&c.propuesto?"":fmt(c.v)}" placeholder="0"${dis}></td>`;
@@ -3123,8 +3148,8 @@ function etpPanel(P,b,C){
     P.meses.forEach(m=>{ sumTot[m]=(sumTot[m]||0)+x.cel[m].v; });
     return `<tr><td class="fz fz1">${esc(g)}</td><td>${segB(g,e)}</td><td><input class="cmin txt" style="width:44px" data-k="n:${esc(g)}" value="${e.n||3}"${e.metodo==="prom"?"":" disabled"}${ed?"":" disabled"}></td><td><input class="cmin" style="width:90px" data-k="fijo:${esc(g)}" value="${e.fijo?fmt(e.fijo):""}" placeholder="0"${e.metodo==="fijo"?"":" disabled"}${ed?"":" disabled"}></td>${cells}<td style="text-align:right"><b>${fmt(tot)}</b></td><td><input class="cmin" style="width:200px;text-align:left" data-k="en:${esc(g)}" value="${esc(e.nota||"")}" placeholder="nota"${dis}></td></tr>`; }).join("");
   const totRow=`<tr class="subtotal"><td class="fz fz1">Total proyectado (estructura + otros)</td><td></td><td></td><td></td>${P.meses.map(m=>m===P.abierto?`<td></td><td style="text-align:right">${fmt(sumTot[m]||0)}</td>`:`<td style="text-align:right">${fmt(sumTot[m]||0)}</td>`).join("")}<td style="text-align:right">${fmt(Object.values(sumTot).reduce((t,v)=>t+v,0))}</td><td></td></tr>`;
-  te.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idE,"Concepto")}</th><th>Método</th><th>N meses</th><th>Monto fijo</th>${mh}<th>Total proyectado</th><th>Nota</th></tr></thead><tbody>${rowsE}${totRow}</tbody>`;
-  TP_FUENTE[idE]={rerender:()=>tpFiltrarFilas(idE),fijas:["subtotal"]}; tpMejorar(idE);
+  te.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idE,"Concepto")}</th><th>Método</th><th>N meses</th><th>Monto fijo</th>${mh}<th>Total proyectado</th><th>Nota</th></tr></thead><tbody>${rowsTc}${rowsE}${totRow}</tbody>`;
+  TP_FUENTE[idE]={rerender:()=>tpFiltrarFilas(idE),fijas:["subtotal","etp-tc"]}; tpMejorar(idE);
 }
 function etpRefrescar(){ const k=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.k:null; renderEtapas(); if(k){ const n=document.querySelector('#etProy [data-k="'+k.replace(/"/g,'\\"')+'"]'); if(n&&!n.disabled) n.focus(); } }
 function etpCambio(ev){
@@ -3141,6 +3166,7 @@ function etpCambio(ev){
   else if(pt[0]==="n"){ est(pt[1]).n=Math.max(1,Math.round(parseNum(t.value))||3); }
   else if(pt[0]==="fijo"){ est(pt[1]).fijo=parseNum(t.value); }
   else if(pt[0]==="en"){ est(pt[1]).nota=t.value; }
+  else if(pt[0]==="tc"){ b.tc=b.tc||{ofic:{},bill:{}}; const d=(b.tc[pt[1]]=b.tc[pt[1]]||{}), v=parseTc(t.value); if(String(t.value).trim()===""||!(v>0)) delete d[pt[2]]; else d[pt[2]]=v; }
   else return;
   ETP_DIRTY=true; ETP_MSG={t:"",c:""};
   setTimeout(etpRefrescar,0);
@@ -3153,6 +3179,7 @@ function etpClick(ev){
     if(act[0]==="empezar"){ ETP_DIRTY=true; ETP_MSG={t:"",c:""}; renderEtapas(); return; }
     if(act[0]==="agregar") b.lineas.push({id:Date.now()+"",cod:"",tipo:"I",mes:"",imp:0,nota:""});
     else if(act[0]==="quitar") b.lineas.splice(+act[1],1);
+    else if(act[0]==="tcact"){ b.tcSug=etpTcHoy(); }
     else if(act[0]==="tipo"){ const l=b.lineas[+act[1]]; if(l) l.tipo=l.tipo==="I"?"G":"I"; }
     else if(act[0]==="met"){ const g=bt.dataset.act.split(":").slice(1,-1).join(":"), k=act[act.length-1]; (b.est[g]=b.est[g]||{}).metodo=k; }
     else return;
@@ -3206,7 +3233,7 @@ function renderEtapas(){
   const t1=document.getElementById("etResumen"); if(!t1) return;
   const cur=+document.getElementById("etCur").value, C=calcularEtapas(cur), {cols,nEt,proy,R}=C;
   const bAct=etpActual(); let P=null, A=null, pcols=[];
-  if(bAct&&(DATA.meses||[]).length){ P=etpCalc(bAct,bAct.moneda); if(bAct.moneda===cur){ A=etpAgregar(P,C); pcols=[...A.cols].filter(c=>typeof c==="number").sort((a,b)=>a-b); } }
+  if(bAct&&(DATA.meses||[]).length){ P=etpCalc(bAct,etpMon(bAct)); A=etpAgregar(P,C,bAct,cur); pcols=[...A.cols].filter(c=>typeof c==="number").sort((a,b)=>a-b); }
   const nm=c=>c==="sin"?"Sin etapa":(c==="inv"?"Marcados como inversión":"Etapa "+c);
   const cls=v=>v>=0?"pos":"neg", cel=v=>`<td class="${cls(v)}" style="text-align:right">${Math.abs(v)<0.5?"\u2013":fmt(v)}</td>`;
   const sumCols=o=>cols.reduce((t,c)=>t+(o[c]||0),0), idR="etResumen";
@@ -3245,7 +3272,10 @@ function renderEtapas(){
   TP_FUENTE[idP]={rerender:()=>tpFiltrarFilas(idP),fijas:[]}; tpMejorar(idP);
   const ult=(DATA.meses||[]).slice(-1)[0];
   try{ etpAviso(cur); if(bAct&&P) etpPanel(P,bAct,C); else { const bx=document.getElementById("etProy"); if(bx) bx.innerHTML=`<div class="cc-h">Proyección</div><div class="cc-note">Todavía no hay una proyección. Podés cargar ingresos y gastos por proyecto y proyectar la estructura (último mes, promedio o monto fijo) hasta el mes que elijas. <button class="btn" data-act="empezar"${puedeEditar("etapas")?"":" disabled"}>Empezar una proyección</button></div>`; } }catch(e){ console.warn("proyeccion:",e); }
-  const nota=(bAct&&P&&bAct.moneda!==cur)?" \u26A0 La proyecci\u00f3n est\u00e1 cargada en "+MONEDA_NOMBRE[bAct.moneda]+": eleg\u00ed esa moneda para ver sus columnas (no se convierte, porque no hay cotizaciones futuras).":"";
+  let nota=""; if(bAct&&P){ const X=etpMon(bAct), Y=(cur===1||cur===2)?cur:0;
+    if(X!==Y) nota+=" La proyecci\u00f3n est\u00e1 cargada en "+MONEDA_NOMBRE[X]+" y se convierte a "+MONEDA_NOMBRE[Y]+" con los tipos de cambio de cada mes (ver la tabla 2 de la proyecci\u00f3n).";
+    if(cur===3) nota+=" En ajustado por inflaci\u00f3n, lo proyectado va sin ajuste (igual que en pesos).";
+    if(A&&A.falta.size) nota+=" \u26A0 Faltan tipos de cambio para "+[...A.falta].sort().map(mesLabel).join(", ")+": esos importes no se convierten y quedan en 0."; }
   document.getElementById("etFoot").innerHTML=nota+" Importes en "+MONEDA_NOMBRE[cur]+" \u00b7 ingresos en positivo, gastos en negativo. Corte de estructura: la etapa 1 llega hasta "+mesLabel(ETAPAS_CORTES[0])+" (hoy fijo; se podr\u00e1 cambiar en un paso siguiente). "+(ult?"El \u00faltimo mes cargado ("+mesLabel(ult)+") puede estar incompleto: afecta el \u00faltimo mes de la \u00faltima etapa y el promedio por mes. ":"")+"\u201cSugerida\u201d = etapa tomada de las fechas Inicio/Cierre porque no se fij\u00f3 a mano. Los proyectos reclasificados a Inversi\u00f3n muestran su resultado sin lo reclasificado.";
 }
 window.renderEtapas=renderEtapas;
