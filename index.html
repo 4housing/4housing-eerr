@@ -185,6 +185,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
 #mdCtrlTabla th .col-resizer{position:absolute;top:0;right:0;width:8px;height:100%;cursor:col-resize;z-index:8;}
 #mdCtrlTabla th .col-resizer:hover,#mdCtrlTabla th .col-resizer.active{background:rgba(95,122,78,.25);}
 #mdCtrlTabla td{overflow:hidden;overflow-wrap:anywhere;}
+#mdCtrlTabla thead th{position:sticky;top:0;z-index:5;background:#EDEBE1;} /* encabezado fijo al bajar (la tabla esta en .pto-wrap, que acota el alto) */
 .vig-link:hover{opacity:1!important;}
 .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .bar{display:flex;gap:8px;justify-content:flex-end;margin:4px 0 10px;}
@@ -379,7 +380,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
       <span class="note" id="phLockNote"></span>
     </div>
     <div class="bar" style="justify-content:flex-start"><button class="btn" onclick="autoFitTable('phTabla')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('phTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button></div>
-    <div class="table-wrap"><table id="phTabla" class="grid" style="table-layout:fixed;width:auto"></table></div>
+    <div class="table-wrap pto-wrap"><table id="phTabla" class="grid" style="table-layout:fixed;width:auto"></table></div>
     <div class="foot" id="phFoot">Elegí una cuenta para ver sus dos bloques (Estructura y Estructura NQN) y, debajo de cada una, su apertura por concepto. En cada fila podés editar el Pto (escribís y Enter), eliminarlo o cargar una modificación desde otro mes ("Modificar desde…" completa el formulario de arriba: elegí el mes y el nuevo Pto y "Guardar Pto"). Si ese mes ya tiene Pto, se reemplaza. Las columnas se filtran (▼, con buscador), se ordenan (clic en el título) y se ajustan arrastrando el borde del título. El bloqueo de edición es el mismo que en Presupuesto·Estructura.</div>
   </div>
 </div>
@@ -520,7 +521,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <span class="note">Ingreso y Gasto por contenedor/módulo, mes a mes. La alerta ⚠ (sin ingreso/sin costo) se calcula sobre el acumulado del período elegido, no mes a mes.</span>
   </div>
   <div class="kpis" id="cmKpis"></div>
-  <div class="table-wrap" style="overflow:visible"><table id="cmTabla"></table></div>
+  <div class="pto-wrap"><div class="table-wrap" style="overflow:visible"><table id="cmTabla"></table></div></div>
   <div class="foot" id="cmFoot"></div>
   </div>
 </div>
@@ -6827,7 +6828,7 @@ function renderModCtrl(){
   const venida=prevCie?modCtrlPendHtml("Viene del cierre de "+esc(mesLabel(modMesMas(mes,-1)))+" (cerrado el "+esc(prevCie.fecha)+")",modCtrlPendMes(prevCie),true):"";
   const paraSig=modCtrlPendHtml(cie?"Quedó pendiente para el mes siguiente":"Si cerrás hoy, queda pendiente para el mes siguiente",modCtrlPendMes(snap),!!cie);
   box.innerHTML=banda+avisoPend+cards+venida+paraSig+(falta.length&&!cie?`<div class="note" style="font-size:11.5px;margin-bottom:6px">⚠ Falta cargar: ${esc(falta.join(", "))} — el control puede dar diferencias falsas.</div>`:"")+
-    `<div class="table-wrap"><table id="mdCtrlTabla"><thead><tr>${mdcTh("Contenedor","cont",0,"fz1")}${mdcTh("Alquilado (Series)","alq")}${mdcTh("Pedido del mes","ped")}${mdcTh("Importe pedido","impP",1)}${mdcTh("Factura del mes","fac")}${mdcTh("Importe facturado","impF",1)}${mdcTh("Modelo","mod")}${mdcTh("Estado","estado")}${mdcTh("Diferencia / movimiento","dif")}${mdcTh("Comentario","com")}</tr></thead><tbody>${rows||`<tr><td colspan="10" class="note">${Object.keys(MDC_COL_FILTRO).length?"Ninguna fila con los filtros de columna elegidos.":"Sin diferencias: todo cuadra."}</td></tr>`}</tbody></table></div>
+    `<div class="table-wrap pto-wrap"><table id="mdCtrlTabla"><thead><tr>${mdcTh("Contenedor","cont",0,"fz1")}${mdcTh("Alquilado (Series)","alq")}${mdcTh("Pedido del mes","ped")}${mdcTh("Importe pedido","impP",1)}${mdcTh("Factura del mes","fac")}${mdcTh("Importe facturado","impF",1)}${mdcTh("Modelo","mod")}${mdcTh("Estado","estado")}${mdcTh("Diferencia / movimiento","dif")}${mdcTh("Comentario","com")}</tr></thead><tbody>${rows||`<tr><td colspan="10" class="note">${Object.keys(MDC_COL_FILTRO).length?"Ninguna fila con los filtros de columna elegidos.":"Sin diferencias: todo cuadra."}</td></tr>`}</tbody></table></div>
     <div class="foot">Alquilados = Series Activas con depósito de cliente (foto del día en que se subió: subila al cierre del mes). Pedido = alquiler con fecha de entrega en el mes (un pedido de N meses cubre los siguientes). Pendiente de facturar = lo que el pedido tiene pendiente en Tango (subí el informe de pedidos actualizado); los pendientes de meses anteriores se arrastran. Factura = facturación del mes (N/C restan); si su importe es igual al de un pedido de un mes anterior se marca como mes vencido. Una diferencia queda explicada si el contenedor tuvo movimiento de series en el mes (o después del cierre, hasta la foto de Series Activas) o si tiene comentario (📌 fijo = vale para los meses siguientes). El aviso de importe aparece si lo facturado difiere más de 3% de lo pedido (en US$ para pedidos de varios meses con lista en dólares).</div>`;
   { const t=document.getElementById("mdCtrlTabla"); if(t) colResizeInit(t); }
   if(editable){
