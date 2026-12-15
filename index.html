@@ -417,6 +417,12 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
       <input type="file" id="saldoAntFile" accept=".xlsx" style="display:none">
       <span id="saldoAntMsg" class="updmsg">Solo para proyectos con actividad anterior al inicio del histórico cargado (p.ej. antes de agosto/2022). No afecta el EERR, solo la columna "Saldo ant." de esos proyectos en esta tabla.</span>
     </div>
+    <div class="cmvctrl" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <button class="btn" id="cmvFechasBtn">⟳ Cargar fechas de proyectos (Excel)</button>
+      <input type="file" id="cmvFechasFile" accept=".xlsx" style="display:none">
+      <span id="cmvFechasMsg" class="updmsg">Lee la hoja "Periodos" (Proyecto · P. Inicio · P. Fin) y muestra qué fechas de Inicio/Cierre cambiarían. No se modifica nada hasta que apliques.</span>
+    </div>
+    <div id="cmvFechasPrev" class="cmvctrl" style="display:none"></div>
     <div class="table-wrap pto-wrap"><table id="cmvTabla"></table></div>
     <div class="foot" id="cmvFoot"></div>
   </div>
@@ -6213,6 +6219,117 @@ async function onCargarSaldoAnterior(file){
   if(btn&&inp){
     btn.addEventListener("click",()=>inp.click());
     inp.addEventListener("change",ev=>{const file=ev.target.files[0];if(file)onCargarSaldoAnterior(file);ev.target.value="";});
+  }
+})();
+/* Carga de fechas de ejecucion (Inicio/Cierre) de los proyectos desde un Excel (a pedido de Micaela, 2026-12): lee la hoja
+   "Periodos" (Proyecto, P. Inicio, P. Fin), cruza por nombre/codigo con la tabla de CMV y MUESTRA que cambiaria; recien al
+   apretar "Aplicar" se guardan en PROJ_OV (los mismos campos Inicio/Cierre que se editan a mano). Las fechas del Excel que son una fecha
+   con dia distinto de 1 (ej. 07/08/2026) son ambiguas: no se cargan, se avisan. El Excel no se guarda en ningun lado. */
+const CMV_MES_ABR={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,set:9,oct:10,nov:11,dic:12};
+let CMV_FECHAS_PEND=[];
+function cmvNormTxt(x){ return String(x==null?"":x).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim(); }
+function cmvFechaMesCelda(v){ // -> {mm:"MM/AAAA"} | {vacio:true} | {dudosa:true,raw:"..."}
+  if(v==null||String(v).trim()==="") return {vacio:true};
+  let d=null;
+  if(v instanceof Date) d=v; else if(typeof v==="number"&&v>1000) d=new Date(Math.round((v-25569)*86400000));
+  if(d){
+    const r=new Date(d.getTime()+12*3600e3), dd=r.getUTCDate(), mm=r.getUTCMonth()+1, yy=r.getUTCFullYear();
+    if(dd!==1) return {dudosa:true,raw:String(dd).padStart(2,"0")+"/"+String(mm).padStart(2,"0")+"/"+yy};
+    return {mm:String(mm).padStart(2,"0")+"/"+yy};
+  }
+  const t=cmvNormTxt(v);
+  let m=t.match(/^([a-z]{3})[a-z]*[\s\-\/.]*(\d{2}|\d{4})$/);
+  if(m&&CMV_MES_ABR[m[1]]){ const y=m[2].length===2?2000+ +m[2]:+m[2]; return {mm:String(CMV_MES_ABR[m[1]]).padStart(2,"0")+"/"+y}; }
+  m=t.match(/^(\d{1,2})[\/\-](\d{4})$/);
+  if(m&&+m[1]>=1&&+m[1]<=12) return {mm:String(+m[1]).padStart(2,"0")+"/"+m[2]};
+  return {dudosa:true,raw:String(v)};
+}
+function cmvLeerPeriodosExcel(wb){
+  const orden=[...wb.SheetNames.filter(n=>cmvNormTxt(n).includes("period")),...wb.SheetNames.filter(n=>!cmvNormTxt(n).includes("period"))];
+  for(const sn of orden){
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true});
+    for(let h=0;h<Math.min(5,rows.length);h++){
+      const hd=(rows[h]||[]).map(cmvNormTxt);
+      const cP=hd.findIndex(x=>x.startsWith("proyecto")), cI=hd.findIndex(x=>/inicio/.test(x)), cF=hd.findIndex(x=>/(^|\s)(fin|cierre)($|\s)/.test(x));
+      if(cP<0||cI<0||cF<0) continue;
+      const vistos=new Set(), items=[];
+      for(let i=h+1;i<rows.length;i++){
+        const r=rows[i]||[], nombre=String(r[cP]==null?"":r[cP]).trim();
+        if(!nombre||vistos.has(cmvNormTxt(nombre))) continue;
+        vistos.add(cmvNormTxt(nombre));
+        items.push({nombre,ini:cmvFechaMesCelda(r[cI]),fin:cmvFechaMesCelda(r[cF])});
+      }
+      return {hoja:sn,items};
+    }
+  }
+  return null;
+}
+function cmvArmarPreviewFechas(items){
+  const aps=(PROJ_DATA.aperturas||[]).filter(a=>!a.es_bucket), porDesc={}, porCod={};
+  aps.forEach(a=>{ porDesc[cmvNormTxt(a.desc)]=a; porCod[cmvNormTxt(a.codigo)]=a; });
+  return items.map(it=>{
+    const ap=porDesc[cmvNormTxt(it.nombre)]||porCod[cmvNormTxt(it.nombre)]||porCod[cmvNormTxt(it.nombre.split(/\s+/)[0])];
+    const out={nombre:it.nombre,ini:it.ini,fin:it.fin,cod:ap?ap.codigo:null};
+    if(!ap){ out.estado="No está en la tabla CMV (sin movimientos de Ventas/CMV): no se carga"; out.cambia=false; return out; }
+    const ef=effProj(ap.codigo); out.actIni=ef.inicio||""; out.actFin=ef.cierre||"";
+    const dif=(x,act)=>x.mm&&parseMMAAAA(x.mm)!==parseMMAAAA(act);
+    out.cIni=dif(it.ini,out.actIni); out.cFin=dif(it.fin,out.actFin); out.cambia=out.cIni||out.cFin;
+    const dud=[it.ini,it.fin].filter(x=>x.dudosa).map(x=>x.raw);
+    if(dud.length) out.estado="Fecha dudosa en el Excel ("+dud.join(", ")+"): esa no se carga, corregila en el Excel o a mano"+(out.cambia?"; la otra sí se actualiza":"");
+    else if(out.cambia) out.estado=(!out.actIni&&!out.actFin)?"Nueva (hoy sin fechas)":"Se actualiza";
+    else if(it.ini.vacio&&it.fin.vacio) out.estado="Sin fechas en el Excel";
+    else out.estado="Sin cambios";
+    return out;
+  });
+}
+function renderCMVFechasPrev(hoja){
+  const box=document.getElementById("cmvFechasPrev"); if(!box) return;
+  const L=CMV_FECHAS_PEND, nCamb=L.filter(x=>x.cambia).length, idT="cmvFechasTabla";
+  const cel=(act,x,cambia)=>`<td>${esc(act||"–")}</td><td${cambia?' style="color:#2c7a2c;font-weight:700"':""}>${x.mm?esc(x.mm):(x.dudosa?'<span style="color:#b5462a">'+esc(x.raw)+"</span>":"–")}</td>`;
+  box.innerHTML=`<div class="cc-h">Fechas de proyectos \u00b7 hoja "${esc(hoja)}" \u00b7 ${L.length} proyectos \u00b7 ${nCamb} con cambios</div>`+
+    `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" id="cmvFechasAplicar"${nCamb?"":" disabled"}>Aplicar ${nCamb} cambio${nCamb===1?"":"s"}</button><button class="btn" onclick="cmvCerrarFechasPrev()">Cancelar</button><button class="btn" onclick="autoFitTable('${idT}')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('${idT}')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn" id="${idT}QF" style="display:none" onclick="tpFiltroLimpiar('${idT}')">Quitar filtro</button></div>`+
+    `<div class="table-wrap eerr-wrap" style="max-height:340px"><table id="${idT}" class="grid"><thead><tr><th class="fz fz1">${tpTh(idT,"Proyecto")}</th><th>Inicio hoy</th><th>Inicio Excel</th><th>Cierre hoy</th><th>Cierre Excel</th><th>Estado</th></tr></thead><tbody>`+
+    L.map(x=>`<tr><td class="fz fz1">${esc(x.nombre)}</td>${cel(x.actIni,x.ini,x.cIni)}${cel(x.actFin,x.fin,x.cFin)}<td>${esc(x.estado)}</td></tr>`).join("")+`</tbody></table></div>`+
+    `<div class="cc-note">Aplicar guarda las fechas nuevas en Inicio/Cierre (las mismas que se editan a mano abajo) y requiere la edici\u00f3n habilitada. En verde, lo que cambia.</div>`;
+  box.style.display="";
+  TP_FUENTE[idT]={rerender:()=>tpFiltrarFilas(idT),fijas:[]}; tpMejorar(idT);
+  const b=document.getElementById("cmvFechasAplicar"); if(b) b.onclick=cmvAplicarFechas;
+}
+function cmvCerrarFechasPrev(){ CMV_FECHAS_PEND=[]; delete TP_FILTRO.cmvFechasTabla; const box=document.getElementById("cmvFechasPrev"); if(box){ box.style.display="none"; box.innerHTML=""; } }
+async function cmvAplicarFechas(){
+  if(!editableCMV){ alert("Habilit\u00e1 la edici\u00f3n (bot\u00f3n \"Habilitar edici\u00f3n\") para aplicar las fechas."); return; }
+  let n=0;
+  CMV_FECHAS_PEND.forEach(x=>{
+    if(!x.cod||!x.cambia) return;
+    const o=pjOv(x.cod);
+    if(x.cIni) o.inicio=x.ini.mm;
+    if(x.cFin) o.cierre=x.fin.mm;
+    n++;
+  });
+  await saveProjOv(); renderCMV(); cmvCerrarFechasPrev();
+  const m=document.getElementById("cmvFechasMsg"); if(m){ m.className="updmsg ok"; m.textContent="OK: fechas actualizadas en "+n+" proyecto(s). Guardado en Supabase."; }
+}
+window.cmvCerrarFechasPrev=cmvCerrarFechasPrev;
+async function onCargarFechasProyectos(file){
+  const msgEl=document.getElementById("cmvFechasMsg");
+  msgEl.className="updmsg"; msgEl.textContent="Leyendo archivo...";
+  try{
+    const buf=await file.arrayBuffer();
+    const wb=XLSX.read(buf,{type:"array",cellDates:true});
+    const res=cmvLeerPeriodosExcel(wb);
+    if(!res||!res.items.length){ msgEl.className="updmsg err"; msgEl.textContent="No encontr\u00e9 una hoja con las columnas Proyecto, Inicio y Fin (por ejemplo la hoja \"Periodos\"). No se modific\u00f3 nada."; return; }
+    CMV_FECHAS_PEND=cmvArmarPreviewFechas(res.items);
+    msgEl.className="updmsg ok"; msgEl.textContent="Le\u00ed "+res.items.length+" proyectos de la hoja \""+res.hoja+"\". Revis\u00e1 los cambios abajo y apret\u00e1 Aplicar.";
+    renderCMVFechasPrev(res.hoja);
+  }catch(e){
+    msgEl.className="updmsg err"; msgEl.textContent="Error procesando el archivo: "+e.message; console.error(e);
+  }
+}
+(function(){
+  const btn=document.getElementById("cmvFechasBtn"),inp=document.getElementById("cmvFechasFile");
+  if(btn&&inp){
+    btn.addEventListener("click",()=>inp.click());
+    inp.addEventListener("change",ev=>{const file=ev.target.files[0];if(file)onCargarFechasProyectos(file);ev.target.value="";});
   }
 })();
 const BUCKETS_ORDER_DEFAULT=["2) ACOPIO","2) EPP","2) CONSUM","2) GAS","2) GASOIL"];
