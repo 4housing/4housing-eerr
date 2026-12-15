@@ -122,7 +122,10 @@ td.over,.over{color:var(--cost);font-weight:700;}td.under,.under{color:var(--inc
 #invConcilTabla tr.inv-sub td{font-weight:700;border-top:1px solid var(--line);}
 #invConcilTabla tr.inv-sec td{font-size:10.5px;font-weight:700;color:#7a7360;background:#faf7ef;text-transform:uppercase;letter-spacing:.03em;}
 #invConceptoTabla tr.inv-sin td{color:#7a7360;font-style:italic;}
-#invConceptoTabla td.fz1,#invConcilTabla td.fz1{white-space:normal;overflow-wrap:anywhere;line-height:1.25;min-width:240px;max-width:320px;}
+#invConcilTabla td.fz1{white-space:normal;overflow-wrap:anywhere;line-height:1.25;min-width:240px;max-width:320px;}
+#invConceptoTabla td.fz1{white-space:nowrap;min-width:0;max-width:none;}
+#invConceptoTabla .mescol,#invConcilTabla .mescol,#invCuadreTabla .mescol{min-width:96px;max-width:none;white-space:nowrap;}
+#invConceptoTabla tr.inv-sub td{font-weight:700;border-top:1px solid var(--line);}
 .btn.on{outline:2px solid #2c7a2c;outline-offset:1px;}
 @media(max-width:880px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.grid3{grid-template-columns:1fr}}
 
@@ -507,13 +510,16 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   <h3>Inversiones por concepto</h3>
   <div class="controls"><div class="ctl"><label>Orden</label><span><button class="btn on" id="invBtnOrig" onclick="invSetModoOrden('original')">Orden original</button> <button class="btn" id="invBtnMonto" onclick="invSetModoOrden('monto')">Por monto</button></span></div>
     <div class="ctl"><label>&nbsp;</label><span class="mut" style="font-size:11.5px"><span id="invOrdenMsg"></span> También podés subir/bajar cada fila con ▲▼ (queda como orden manual y se guarda).</span></div></div>
-  <div class="table-wrap"><table id="invConceptoTabla"></table></div>
+  <div class="controls" style="margin:0 0 6px"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invConceptoTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invConceptoTabla')">Restaurar columnas</button> <button class="btn" id="invConceptoTablaQF" style="display:none" onclick="tpFiltroLimpiar('invConceptoTabla')">Quitar filtro</button></div></div>
+  <div class="table-wrap eerr-wrap"><table id="invConceptoTabla"></table></div>
   <div class="foot" id="invConceptoFoot"></div>
   <h3 style="margin-top:24px">Conciliación: cuánto fue directo y cuánto se reclasificó</h3>
-  <div class="table-wrap"><table id="invConcilTabla"></table></div>
+  <div class="controls" style="margin:0 0 6px"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invConcilTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invConcilTabla')">Restaurar columnas</button> <button class="btn" id="invConcilTablaQF" style="display:none" onclick="tpFiltroLimpiar('invConcilTabla')">Quitar filtro</button></div></div>
+  <div class="table-wrap eerr-wrap"><table id="invConcilTabla"></table></div>
   <div class="foot" id="invConcilFoot"></div>
   <h3 style="margin-top:24px">Control de cuadre: Proyectos · CMV contra lo reclasificado</h3>
-  <div class="table-wrap"><table id="invCuadreTabla"></table></div>
+  <div class="controls" style="margin:0 0 6px"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invCuadreTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invCuadreTabla')">Restaurar columnas</button> <button class="btn" id="invCuadreTablaQF" style="display:none" onclick="tpFiltroLimpiar('invCuadreTabla')">Quitar filtro</button></div></div>
+  <div class="table-wrap eerr-wrap"><table id="invCuadreTabla"></table></div>
   <div class="foot" id="invCuadreFoot"></div>
   <h3 style="margin-top:24px">Inversiones (M) INVERSIONES) — detalle renglón por renglón</h3>
   <div class="controls">
@@ -526,7 +532,8 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   </div>
   <span id="invImportMsg" class="updmsg">Importa el diccionario de conceptos ("Listas") y la asignación histórica ("Datos tango", columna INVERSION) desde tu Excel de inversiones. Solo agrega lo que falta, nunca pisa un concepto ya asignado acá.</span>
   <datalist id="invConceptosList"></datalist>
-  <div class="table-wrap" style="margin-top:12px"><table id="invDetalleTabla"></table></div>
+  <div class="controls" style="margin:6px 0"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invDetalleTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invDetalleTabla')">Restaurar columnas</button></div></div>
+  <div class="table-wrap eerr-wrap" style="margin-top:6px"><table id="invDetalleTabla"></table></div>
   <div class="foot" id="invDetalleFoot"></div>
 </div>
 
@@ -4031,6 +4038,67 @@ function invTotalesMes(meses,ci){
   const rec={}; Object.values(AJUSTE_INVERSION.detalle||{}).forEach(d=>meses.forEach(m=>{ if(d.porMes[m]) rec[m]=(rec[m]||0)+(d.porMes[m][ci]||0); }));
   return {tot,rec};
 }
+/* Estandar de tablas (REGLA del proyecto, a pedido de Micaela, 2026-12): toda tabla nueva tiene (1) encabezado inmovilizado
+   al bajar (la tabla va en un .table-wrap.eerr-wrap con alto acotado), (2) columnas que se agrandan/achican arrastrando el
+   borde del encabezado (colResizeInit; el ancho queda en el navegador), (3) boton "Ajustar columnas" (ancho segun contenido,
+   autoFitTable) y "Restaurar columnas" (vuelve al ancho original), y (4) filtro tipo Excel con buscador en la primera columna.
+   Ver CLAUDE.md. TP_FILTRO[tabla] = etiquetas permitidas (sin entrada = sin filtro). */
+const TP_FILTRO={}, TP_FUENTE={};
+function tpPermite(id,et){ const f=TP_FILTRO[id]; return !f||f.includes(et); }
+function tpEtiqueta(td){ return td?(td.textContent||"").replace(/[▲▼]/g,"").replace(/\s+/g," ").trim():""; }
+function tpTh(id,label){
+  const act=!!TP_FILTRO[id];
+  return `${esc(label)} <span class="ptofbtn" style="cursor:pointer;user-select:none" title="Filtrar (con buscador)" onclick="tpAbrirFiltro('${id}',event)"><span style="font-size:9px;${act?"color:#1a7a3a;font-weight:900":"color:var(--muted)"}">▼</span></span>`;
+}
+function tpValores(id){
+  const f=TP_FUENTE[id]; if(f&&f.valores) return f.valores();
+  const t=document.getElementById(id), set=new Set();
+  if(t) t.querySelectorAll("tbody tr").forEach(tr=>{ if(tr.classList.contains("inv-tot")||tr.classList.contains("inv-sec")) return; const e=tpEtiqueta(tr.cells[0]); if(e) set.add(e); });
+  return [...set];
+}
+function tpAbrirFiltro(id,ev){
+  ev.stopPropagation(); const btn=ev.currentTarget; closePtoColFilter();
+  const vals=tpValores(id), sel=TP_FILTRO[id]?new Set(TP_FILTRO[id]):new Set(vals);
+  const item=v=>'<label class="ptofitem" data-v="'+esc(v)+'" style="display:flex;align-items:center;gap:6px;padding:3px 4px;cursor:pointer;font-size:12px"><input type="checkbox" class="ptofchk" value="'+esc(v)+'" '+(sel.has(v)?'checked':'')+'>'+esc(v)+'</label>';
+  const pop=document.createElement('div'); pop.id='ptoFilterPop';
+  pop.style.cssText='position:absolute;z-index:9999;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px;min-width:190px;max-width:340px;font-size:12.5px';
+  pop.innerHTML='<input type="text" placeholder="Buscar" oninput="ptoColFilterSearch(this.value)" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:7px;padding:6px 8px;margin-bottom:6px;font-size:12.5px">'
+    +'<label style="display:flex;align-items:center;gap:6px;padding:3px 4px;font-weight:700;border-bottom:1px solid var(--line);margin-bottom:4px;cursor:pointer"><input type="checkbox" '+(sel.size===vals.length?'checked':'')+' onchange="ptoColFilterToggleAll(this.checked)">(Seleccionar todo)</label>'
+    +'<div id="ptofList" style="max-height:260px;overflow:auto">'+vals.map(item).join('')+'</div>'
+    +'<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" style="flex:1;padding:6px" onclick="tpFiltroAplicar(\''+id+'\')">Aplicar</button><button class="btn" style="flex:1;padding:6px" onclick="tpFiltroLimpiar(\''+id+'\')">Limpiar</button></div>';
+  document.body.appendChild(pop);
+  const r=btn.getBoundingClientRect(), vw=document.documentElement.clientWidth;
+  pop.style.top=(window.scrollY+r.bottom+4)+'px'; pop.style.left=(window.scrollX+Math.max(8,Math.min(r.left,vw-350)))+'px';
+  const q=pop.querySelector('input[type=text]'); if(q) q.focus();
+  setTimeout(()=>document.addEventListener('mousedown',ptoColFilterOutside,true),0);
+}
+function tpRerender(id){ const f=TP_FUENTE[id]; if(f&&f.rerender) f.rerender(); }
+function tpFiltroAplicar(id){
+  const all=[...document.querySelectorAll('#ptofList .ptofchk')], vis=all.filter(c=>{ const it=c.closest('.ptofitem'); return it&&it.style.display!=='none'; }), chk=vis.filter(c=>c.checked).map(c=>c.value);
+  if(vis.length===all.length&&chk.length===all.length) delete TP_FILTRO[id]; else TP_FILTRO[id]=chk;
+  closePtoColFilter(); tpRerender(id);
+}
+function tpFiltroLimpiar(id){ delete TP_FILTRO[id]; closePtoColFilter(); tpRerender(id); }
+/* "Restaurar columnas": vuelve al ancho original (el de la hoja de estilos), borrando lo arrastrado a mano. */
+function tpRestaurar(id){
+  const t=document.getElementById(id); if(!t) return;
+  try{ localStorage.removeItem(colResizeSig(t)); }catch(e){}
+  t.style.tableLayout='';
+  t.querySelectorAll('thead th').forEach(th=>{ th.style.width=''; th.style.maxWidth=''; });
+  requestAnimationFrame(()=>{ actualizarStickyPto(id); actualizarStickyPtoDerecha(id); });
+}
+/* Se llama al final de cada render de una tabla estandar: tiradores de columna, columnas fijas, filtro (en las tablas que
+   no filtran por datos se ocultan las filas) y boton "Quitar filtro". */
+function tpMejorar(id){
+  const t=document.getElementById(id); if(!t) return;
+  colResizeInit(t);
+  if(!(TP_FUENTE[id]&&TP_FUENTE[id].datos)){
+    t.querySelectorAll("tbody tr").forEach(tr=>{ const fijo=tr.classList.contains("inv-tot")||tr.classList.contains("inv-sec"); tr.style.display=(fijo||tpPermite(id,tpEtiqueta(tr.cells[0])))?"":"none"; });
+  }
+  const b=document.getElementById(id+"QF"); if(b) b.style.display=TP_FILTRO[id]?"":"none";
+  requestAnimationFrame(()=>{ actualizarStickyPto(id); actualizarStickyPtoDerecha(id); });
+}
+window.tpAbrirFiltro=tpAbrirFiltro; window.tpFiltroAplicar=tpFiltroAplicar; window.tpFiltroLimpiar=tpFiltroLimpiar; window.tpRestaurar=tpRestaurar;
 /* Inversiones por concepto (a pedido de Micaela, 2026-12): UNA sola tabla con todo lo invertido. Cada fila es un concepto;
    lo reclasificado a Inversion (desde CMV / Ventas / Costo Alquiler Modulo) y lo cargado directo a M) INVERSIONES para el
    mismo proyecto se suman en la misma linea, por el total (sin abrir mano de obra / consumibles / facturas: eso va
@@ -4065,7 +4133,9 @@ function renderInversionConceptoTabla(){
   if(!meses.length){ tabla.innerHTML=`<tbody><tr><td class="mut" style="padding:16px">Sin inversiones en el período cargado.</td></tr></tbody>`; if(foot) foot.innerHTML=""; return; }
   const D=invDatosConcepto(meses,ci);
   const val=(c,m)=>((D.dir[c]&&D.dir[c][m])||0)+((D.rec[c]&&D.rec[c][m])||0);
-  const conceptos=invConceptosVisibles(meses,ci,D);
+  const idT="invConceptoTabla", INV_SIN_DET="Directo sin detalle por concepto";
+  const todosConceptos=invConceptosVisibles(meses,ci,D);
+  const conceptos=todosConceptos.filter(c=>tpPermite(idT,c));
   [["invBtnOrig","original"],["invBtnMonto","monto"]].forEach(([id,m])=>{ const b=document.getElementById(id); if(b) b.className="btn"+(INVERSION_ORDEN_MODO===m?" on":""); });
   const lm=document.getElementById("invOrdenMsg"); if(lm) lm.textContent=INVERSION_ORDEN_MODO==="manual"?"Orden manual (flechas ▲▼).":(INVERSION_ORDEN_MODO==="monto"?"Ordenado por monto, de mayor a menor.":"Orden original.");
   const movibles=conceptos.filter(c=>c!==INV_SIN_ASIGNAR);
@@ -4079,12 +4149,19 @@ function renderInversionConceptoTabla(){
     const mv=`<button class="inv-mv" title="Subir" data-c="${esc(c)}" onclick="moverConceptoInversion(this.dataset.c,-1)"${k===0?" disabled":""}>▲</button><button class="inv-mv" title="Bajar" data-c="${esc(c)}" onclick="moverConceptoInversion(this.dataset.c,1)"${k===movibles.length-1?" disabled":""}>▼</button>`;
     rows+=fila(mv+" "+esc(c),m=>val(c,m),"",incluyeRec?"Incluye lo reclasificado a Inversión de este proyecto/módulo":"");
   });
-  if(meses.some(m=>Math.abs(D.sinAsig[m]||0)>=0.5)) rows+=fila(esc(INV_SIN_ASIGNAR)+" <span class=\"mut\">(cargado directo, sin concepto)</span>",m=>D.sinAsig[m]||0,"inv-sin");
-  const haySinDet=meses.some(m=>Math.abs(D.sinDet[m])>=0.5);
-  if(haySinDet) rows+=fila("Directo sin detalle por concepto <span class=\"mut\">(meses sin renglones cargados)</span>",m=>D.sinDet[m],"inv-sin","Importe de M) INVERSIONES del EERR en meses que no tienen renglones cargados (hoy, los bloqueados): no se puede abrir por concepto");
-  rows+=fila("Total invertido",m=>D.tot[m]||0,"inv-tot");
+  const haySinAsig=meses.some(m=>Math.abs(D.sinAsig[m]||0)>=0.5), mostrarSinAsig=haySinAsig&&tpPermite(idT,INV_SIN_ASIGNAR);
+  if(mostrarSinAsig) rows+=fila(esc(INV_SIN_ASIGNAR)+" <span class=\"mut\">(cargado directo, sin concepto)</span>",m=>D.sinAsig[m]||0,"inv-sin");
+  const haySinDet=meses.some(m=>Math.abs(D.sinDet[m])>=0.5), mostrarSinDet=haySinDet&&tpPermite(idT,INV_SIN_DET);
+  if(mostrarSinDet) rows+=fila(INV_SIN_DET+" <span class=\"mut\">(meses sin renglones cargados)</span>",m=>D.sinDet[m],"inv-sin","Importe de M) INVERSIONES del EERR en meses que no tienen renglones cargados (hoy, los bloqueados): no se puede abrir por concepto");
+  if(TP_FILTRO[idT]){
+    const sub=m=>conceptos.reduce((a,c)=>a+val(c,m),0)+(mostrarSinAsig?(D.sinAsig[m]||0):0)+(mostrarSinDet?D.sinDet[m]:0);
+    rows+=fila("Subtotal de lo filtrado",sub,"inv-sub");
+  }
+  rows+=fila("Total invertido"+(TP_FILTRO[idT]?" <span class=\"mut\">(total del EERR, sin filtrar)</span>":""),m=>D.tot[m]||0,"inv-tot");
   tabla.className="grid";
-  tabla.innerHTML=`<thead><tr><th class="fz fz1">Concepto</th>${hdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`;
+  tabla.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idT,"Concepto")}</th>${hdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`;
+  TP_FUENTE[idT]={datos:true,rerender:renderInversionConceptoTabla,valores:()=>todosConceptos.concat(haySinAsig&&!todosConceptos.includes(INV_SIN_ASIGNAR)?[INV_SIN_ASIGNAR]:[],haySinDet?[INV_SIN_DET]:[])};
+  tpMejorar(idT);
   const malos=meses.filter(m=>!mesBloqueado(m)&&Math.abs(D.sinDet[m])>=1);
   const negativos=meses.filter(m=>D.sinDet[m]<=-1);
   if(foot) foot.innerHTML="Total invertido = fila <b>M) INVERSIONES</b> del EERR en "+cl+" (incluye lo reclasificado). Cada proyecto reclasificado es un concepto: su línea suma lo reclasificado más lo cargado directo que le asignes en el detalle de abajo."
@@ -4126,7 +4203,9 @@ function renderInversionConcilTabla(){
   const haySinDesg=meses.some(m=>Math.abs(sinDesg(m))>=0.5);
   if(haySinDesg) rows+=fila("&nbsp;&nbsp;Sin desglose <span class=\"mut\">(se completa al volver a cargar el crudo; los meses bloqueados viejos no se pueden desglosar)</span>",sinDesg);
   tabla.className="grid";
-  tabla.innerHTML=`<thead><tr><th class="fz fz1">Concepto</th>${hdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`;
+  tabla.innerHTML=`<thead><tr><th class="fz fz1">${tpTh("invConcilTabla","Concepto")}</th>${hdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`;
+  TP_FUENTE.invConcilTabla={rerender:renderInversionConcilTabla};
+  tpMejorar("invConcilTabla");
   const dif=meses.filter(m=>Math.abs(recTot(m)-(recDet[m]||0))>=1);
   if(foot) foot.innerHTML="Importes en "+cl+". «Directo» = total invertido menos lo reclasificado. La mano de obra propia (comprobantes «MO 4H») se descuenta de N) SUELDOS en el EERR y se carga al proyecto."
     +(dif.length?` <span class="over">⚠ Lo reclasificado por origen no coincide con el detalle por proyecto en: ${dif.map(mesLabel).join(", ")}.</span>`:"");
@@ -4164,7 +4243,9 @@ function renderInversionCuadreTabla(){
   const dt=tTab-tRec, okT=Math.abs(dt)<1;
   filas+=`<tr class="inv-tot"><td class="fz fz1">Total</td><td style="text-align:right">${invFmt(tTab,0)}</td><td style="text-align:right">${invFmt(tRec,0)}</td><td style="text-align:right">${okT?"\u2013":invFmt(dt,0)}</td><td>${okT?"\u2713 cuadra":""}</td></tr>`;
   tabla.className="grid";
-  tabla.innerHTML=`<thead><tr><th class="fz fz1">Proyecto</th><th class="fzr">Proyectos · CMV ($)</th><th class="fzr">Reclasificado ($)</th><th class="fzr">Diferencia ($)</th><th>Meses con diferencia (Proyectos · CMV menos reclasificado)</th></tr></thead><tbody>${filas}</tbody>`;
+  tabla.innerHTML=`<thead><tr><th class="fz fz1">${tpTh("invCuadreTabla","Proyecto")}</th><th class="fzr">Proyectos · CMV ($)</th><th class="fzr">Reclasificado ($)</th><th class="fzr">Diferencia ($)</th><th>Meses con diferencia (Proyectos · CMV menos reclasificado)</th></tr></thead><tbody>${filas}</tbody>`;
+  TP_FUENTE.invCuadreTabla={rerender:renderInversionCuadreTabla};
+  tpMejorar("invCuadreTabla");
   if(foot) foot.innerHTML=hayDif
     ?"\u26A0 Hay diferencias. Causas posibles: un comprobante que no se pudo partir por importe (queda en CMV, sin reclasificar) o un mes bloqueado que se cargó con una regla anterior (desbloquearlo y volver a cargar el crudo lo recalcula). Importes en pesos, sin conversión."
     :"Todo cuadra: lo reclasificado es igual a lo que muestra Proyectos \u00B7 CMV para estos proyectos. Importes en pesos, sin conversión.";
@@ -4234,6 +4315,7 @@ function renderInversionDetalleTabla(){
   tabla.innerHTML=INVERSION_DETALLE.length
     ? `<thead><tr>${invTh("Mes","mes")}${invTh("Comprobante","comp")}${invTh("Cuenta","cuenta")}${invTh("Leyenda","leyenda")}<th>Importe ${INV_CUR_LBL[ci]}</th>${invTh("Concepto","concepto")}</tr></thead><tbody>${filas||`<tr><td colspan="6" class="mut" style="padding:12px">Ninguna transacción coincide con los filtros.</td></tr>`}</tbody>`
     : `<tbody><tr><td class="mut" style="padding:16px">Sin transacciones M) Inversiones en el crudo cargado.</td></tr></tbody>`;
+  if(INVERSION_DETALLE.length) colResizeInit(tabla); // tiradores para agrandar/achicar columnas (los filtros por columna ya estan en cada encabezado)
   const sinAsignar=INVERSION_DETALLE.filter(d=>!conceptoDe(d.clave)).length;
   const hayFiltro=Object.keys(INV_COL_FILTRO).length>0||!!INV_RANGO.desde||!!INV_RANGO.hasta;
   const qb=document.getElementById("invQuitarFiltrosBtn"); if(qb) qb.style.display=hayFiltro?"":"none";
