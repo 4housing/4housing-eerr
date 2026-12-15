@@ -2863,6 +2863,7 @@ function renderCMV(){
      es la parte "explicada" de la diferencia (a pedido de Micaela, 2026-12). Se resta para que solo quede en rojo un descuadre real. */
   let recA=0;Object.values((AJUSTE_INVERSION&&AJUSTE_INVERSION.detalle)||{}).forEach(d=>{if(A_GR.indexOf(d.origen)<0)return;meses.forEach(m=>{const v=(d.porMes||{})[m];if(v)recA+=(+v[cur]||0);});});
   const recExpl=-SIGN*recA,difSin=difC-recExpl,ccOk=Math.abs(difSin)<Math.max(1,Math.abs(eerrA)*0.001),difClass=ccFilt?"":(ccOk?"cc-ok":"cc-warn"),ccEl=document.getElementById("cmvControl");if(ccEl)ccEl.innerHTML=`<div class="cc-h">Control de cuadre \u00b7 ${cn}</div><div class="cc-grid"><div class="cc-cell"><span>A) VENTAS + A) CMV (EERR)</span><b>${fmt(eerrA)}</b></div><div class="cc-cell"><span>Suma proyectos (CMV)</span><b>${fmt(cmvTot)}</b></div>${Math.abs(recExpl)>=0.5?`<div class="cc-cell"><span>Reclasificado a Inversi\u00f3n (desde A)</span><b>${fmt(recExpl)}</b></div>`:""}<div class="cc-cell ${difClass}"><span>${Math.abs(recExpl)>=0.5?"Diferencia sin explicar":"Diferencia"}</span><b>${fmt(Math.abs(difSin)<0.5?0:difSin)}</b></div></div>`+(ccFilt?`<div class="cc-note">La diferencia incluye proyectos excluidos por filtro de ejecuci\u00f3n o inversi\u00f3n.</div>`:(ccOk?`<div class="cc-note cc-okt">\u2713 Cuadra con la l\u00ednea A del EERR${Math.abs(recExpl)>=0.5?" (descontado lo reclasificado a Inversi\u00f3n)":""}.</div>`:`<div class="cc-note cc-warnt">Revisar: el Aux3 de proyectos no cuadra con la l\u00ednea A del EERR${Math.abs(recExpl)>=0.5?" (ya descontado lo reclasificado a Inversi\u00f3n)":""}.</div>`));
+  if(ccEl&&!ccFilt&&!ccOk){ try{ renderCMVDetalleDescuadre(ccEl,meses,cur,tM); }catch(e){ console.warn("detalle descuadre:",e); } }
   const foot=`<tr><td class="fzc">TOTAL</td><td class="fzc2"></td><td class="cinvcol"></td>${totCells}<td>${fmt(tTot)}</td><td>${fmt(tPU)}</td><td></td><td>${fmt(tPP)}</td><td>${fmt(tSA)}</td><td>${fmt(tSC)}</td><td>${fmt(tSum)}</td><td>${fmt(tDif)}</td><td></td><td></td></tr>`;
   document.getElementById("cmvTabla").innerHTML=`<thead><tr><th class="fzc">${tpTh("cmvTabla","Proyecto")} <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th><th class="fzc2">I/G</th><th class="cinvcol" title="Inversi\u00f3n">I</th>${mh}<th>Total per\u00edodo<br><small style="font-weight:400;opacity:.65">en ${MONEDA_NOMBRE[cur]}</small></th><th>Pto USD</th><th>Pto TC</th><th>Pto $</th><th>Saldo ant.</th><th>S.ant ${cn}</th><th>Sumat acum.</th><th>Dif. Pto \u2212 Sumat</th><th>Inicio</th><th>Cierre</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot>`;
   // Estandar de tablas (CLAUDE.md): columnas redimensionables + filtro por proyecto. El TOTAL (pie) sigue siendo el de todos los proyectos.
@@ -2870,6 +2871,49 @@ function renderCMV(){
   const histAnt=PROJ_DATA.meses.length&&PROJ_DATA.meses[0]<"2025-04";
   const saldoTxt=histAnt?"Saldo anterior = saldo previo al inicio del hist\u00f3rico cargado ("+mesLabel(PROJ_DATA.meses[0])+"), tomado del bot\u00f3n \u2018Cargar saldo anterior\u2019 para los proyectos que lo necesitan.":("Saldo anterior precargado del archivo al 31/03/2025 (oficial "+fmtTC(CONV.oficial)+" \u00b7 blue "+fmtTC(CONV.blue)+").");
   document.getElementById("cmvFoot").innerHTML="Importes en "+MONEDA_NOMBRE[cur]+". Ingresos en positivo y gastos en negativo (como el EERR). Pto = USD \u00d7 TC (manual). "+saldoTxt+" Sumat acum. = saldo anterior + total del per\u00edodo. Columna I = inversi\u00f3n: tild\u00e1 'Excluir del costo' para sacar esas filas (tambi\u00e9n del total). El filtro 'Proy. ejecutados' incluye todo proyecto que se cruce al menos un mes con el rango; los que no tienen fecha cargada siempre aparecen.";
+}
+/* Detalle del descuadre (solo aparece si el Control de cuadre no cierra): (1) por mes, EERR vs proyectos vs reclasificado, calculado
+   en vivo; (2) por asiento, lo guardado en la ultima carga del crudo (CMV_DESCUADRE, en pesos). Las dos tablas siguen el estandar
+   de tablas del proyecto (CLAUDE.md). */
+function renderCMVDetalleDescuadre(ccEl,meses,cur,tM){
+  const A_GR=["A) VENTA","A) CMV VENTA"], cn=["$","USD of","USD bill","AXI"][cur];
+  const porMes=meses.map((m,i)=>{
+    let e=0; DATA.grupos.forEach(g=>{ if(A_GR.indexOf(g.grupo)>=0){ const s=g.serie[m]; if(s) e+=s[cur]; } });
+    e=SIGN*e;
+    let rc=0; Object.values((AJUSTE_INVERSION&&AJUSTE_INVERSION.detalle)||{}).forEach(d=>{ if(A_GR.indexOf(d.origen)<0) return; const v=(d.porMes||{})[m]; if(v) rc+=(+v[cur]||0); });
+    const rx=-SIGN*rc;
+    return {m,e,p:tM[i],rx,dif:e-tM[i]-rx};
+  }).filter(x=>Math.abs(x.dif)>=0.5);
+  const barra=id=>`<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" onclick="autoFitTable('${id}')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('${id}')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn" id="${id}QF" style="display:none" onclick="tpFiltroLimpiar('${id}')">Quitar filtro</button></div>`;
+  const idM="cmvDescMesTabla", idA="cmvDescAsTabla";
+  const setM=new Set(meses), D=CMV_DESCUADRE||{filas:[]};
+  const asientos=(D.filas||[]).filter(x=>setM.has(x.ym));
+  let h=`<details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:12.5px">Detalle del descuadre</summary>`;
+  h+=`<div class="cc-note" style="margin:6px 0 2px"><b>1. Por mes</b> (en ${cn}): los meses en que la línea A del EERR, menos lo reclasificado a Inversión, no coincide con la suma de proyectos.</div>`;
+  h+=barra(idM)+`<div class="table-wrap eerr-wrap" style="max-height:260px"><table id="${idM}" class="grid"></table></div>`;
+  h+=`<div class="cc-note" style="margin:10px 0 2px"><b>2. Por asiento</b> (en pesos, mismo signo que arriba, sin descontar lo reclasificado a Inversión, de la última carga del crudo${D.carga?" \u2014 "+esc(D.carga):""}): asientos cuya línea A del 02-EERR no coincide con lo que quedó en proyectos (03).</div>`;
+  if(!D.carga){
+    h+=`<div class="cc-note cc-warnt">Todavía no hay detalle por asiento guardado: se calcula al cargar el crudo de Tango. Volvé a cargar el crudo para verlo.</div>`;
+  } else if(!asientos.length){
+    h+=`<div class="cc-note">La última carga no encontró asientos con diferencia en estos meses. Posibles causas (estoy suponiendo, verificalas): un mes bloqueado (no se informa), una reclasificación a Inversión distinta de la ya descontada, o el descuadre es solo de conversión a USD. Si cargaste el crudo después de cambiar algo en Tango, el detalle ya lo refleja.</div>`;
+  } else {
+    h+=barra(idA)+`<div class="table-wrap eerr-wrap" style="max-height:340px"><table id="${idA}" class="grid"></table></div>`;
+    if(D.truncado) h+=`<div class="cc-note">Se guardan los 300 asientos de mayor diferencia (hay ${D.n} en total en la carga).</div>`;
+  }
+  h+=`</details>`;
+  ccEl.insertAdjacentHTML("beforeend",h);
+  const tm=document.getElementById(idM);
+  if(tm){
+    tm.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idM,"Mes")}</th><th>A) VENTA + A) CMV (EERR)</th><th>Suma proyectos</th><th>Reclasificado a Inversión</th><th>Sin explicar</th></tr></thead><tbody>`+
+      porMes.map(x=>`<tr><td class="fz fz1">${mesLabel(x.m)}</td><td style="text-align:right">${fmt(x.e)}</td><td style="text-align:right">${fmt(x.p)}</td><td style="text-align:right">${Math.abs(x.rx)>=0.5?fmt(x.rx):"\u2013"}</td><td style="text-align:right;color:#b5462a"><b>${fmt(x.dif)}</b></td></tr>`).join("")+`</tbody>`;
+    TP_FUENTE[idM]={rerender:()=>tpFiltrarFilas(idM),fijas:[]}; tpMejorar(idM);
+  }
+  const ta=document.getElementById(idA);
+  if(ta){
+    ta.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idA,"Mes")}</th><th>Comprobante</th><th>Cuenta</th><th>Leyenda</th><th>Proyecto(s) 03</th><th>Línea A (02)</th><th>Proyectos (03)</th><th>Diferencia</th><th>Motivo</th></tr></thead><tbody>`+
+      asientos.map(x=>`<tr><td class="fz fz1">${mesLabel(x.ym)}</td><td style="white-space:nowrap">${esc((x.tipo+" "+x.nro).trim())}</td><td>${esc(x.cuenta)} ${esc(x.descCuenta)}</td><td>${esc(x.leyenda)}</td><td>${esc(x.cods)||"\u2013"}</td><td style="text-align:right">${fmt(SIGN*x.eerr)}</td><td style="text-align:right">${fmt(SIGN*x.proy)}</td><td style="text-align:right;color:#b5462a"><b>${fmt(SIGN*x.dif)}</b></td><td>${esc(x.motivo)}</td></tr>`).join("")+`</tbody>`;
+    TP_FUENTE[idA]={rerender:()=>tpFiltrarFilas(idA),fijas:[]}; tpMejorar(idA);
+  }
 }
 async function initCMV(){
   await loadProjOv();
@@ -3171,6 +3215,7 @@ async function guardarTodoEnSupabase(){
     guardarClave('INVERSION_DETALLE',INVERSION_DETALLE),
     guardarClave('INVERSION_ORDEN',INVERSION_ORDEN),
     guardarClave('EERR_SIN_GRUPO',EERR_SIN_GRUPO),
+    guardarClave('CMV_DESCUADRE',CMV_DESCUADRE),
     guardarClave('INVERSION_PROY_CONCEPTO',INVERSION_PROY_CONCEPTO),
     guardarClave('INVERSION_ORDEN_MODO',INVERSION_ORDEN_MODO),
   ]);
@@ -3198,12 +3243,12 @@ function quitarCuentasPtoEliminadas(){
 }
 async function cargarTodoDesdeSupabase(){
   if(!sbClient) return false;
-  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo,esg,ipc,iom]=await Promise.all([
+  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo,esg,ipc,iom,cmvd]=await Promise.all([
     cargarClave('DATA'),cargarClave('CONFIG_PTO'),cargarClave('PROJ_DATA'),cargarClave('OVERRIDES'),cargarClave('PROJ_OV'),
     cargarClave('PROY_CTRL'),cargarClave('PROY_CTRL_OC'),cargarClave('PROY_CTRL_PF'),cargarClave('PROY_CTRL_MANUAL'),cargarClave('CMV_AVISOS'),
     cargarClave('HIST_LOCK'),cargarClave('TC_COMPROBANTE_OVERRIDE'),cargarClave('APERTURA_DETALLE'),cargarClave('APERTURA_ORDEN'),cargarClave('APERTURA_PTO'),
     cargarClave('APERTURA_AUX2_DETALLE'),cargarClave('APERTURA_ORDEN_AUX0N'),cargarClave('APERTURA_ESTRUCTURA_TOTAL'),
-    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN'),cargarClave('EERR_SIN_GRUPO'),cargarClave('INVERSION_PROY_CONCEPTO'),cargarClave('INVERSION_ORDEN_MODO')
+    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN'),cargarClave('EERR_SIN_GRUPO'),cargarClave('INVERSION_PROY_CONCEPTO'),cargarClave('INVERSION_ORDEN_MODO'),cargarClave('CMV_DESCUADRE')
   ]);
   let hubo=false;
   if(d&&d.grupos){ DATA.grupos=d.grupos; DATA.meses=completarMeses(d.meses||DATA.meses); unificarGrupoInversiones(); hubo=true; }
@@ -3239,6 +3284,7 @@ async function cargarTodoDesdeSupabase(){
   if(invd&&invd.length){ INVERSION_DETALLE=invd; hubo=true; }
   if(Array.isArray(invo)){ INVERSION_ORDEN=invo; hubo=true; }
   if(esg&&esg.porGrupo){ EERR_SIN_GRUPO=esg; hubo=true; }
+  if(cmvd&&Array.isArray(cmvd.filas)){ CMV_DESCUADRE=cmvd; hubo=true; }
   if(ipc&&typeof ipc==='object'&&!Array.isArray(ipc)){ INVERSION_PROY_CONCEPTO=ipc; hubo=true; }
   if(iom==='original'||iom==='monto'||iom==='manual'){ INVERSION_ORDEN_MODO=iom; hubo=true; }
   return hubo; // false = todavia no hay nada guardado, se queda con el historico de muestra embebido
@@ -6018,6 +6064,49 @@ function filasCMVLineaA(rows,S,N,noResueltas){ // noResueltas (opcional): Set do
   });
   return incluidas;
 }
+/* Detalle del descuadre del Control de cuadre de Proyectos·CMV (a pedido de Micaela, 2026-12): compara, asiento por asiento
+   (tipo comprobante + nro + cuenta, por mes), lo que el 02-EERR manda a la linea A) VENTA / A) CMV VENTA contra lo que
+   quedo en las filas de proyectos (03). Se calcula al cargar el crudo (las filas del crudo no se guardan) y se guarda el
+   resultado en la clave CMV_DESCUADRE de eerr_estado (clave/valor, sin SQL nuevo). Importes en pesos y SIN descontar lo
+   reclasificado a Inversion (eso ya esta explicado y se ve arriba). Meses bloqueados: no se informan. Si todo cuadra, queda vacio. */
+let CMV_DESCUADRE={filas:[],n:0,truncado:false,total:0,carga:""};
+function calcularDescuadreCMV(rows){
+  const S=s=>(s==null?"":(""+s).trim());
+  const N=x=>{const v=typeof x==="number"?x:parseFloat(x);return isNaN(v)?0:v;};
+  const ymDe=c=>{const f=parseFechaCell(c); return f?f.getUTCFullYear()+"-"+String(f.getUTCMonth()+1).padStart(2,"0"):null;};
+  const incluidas=filasCMVLineaA(rows,S,N);
+  const g={}, porClave={};
+  const nodo=(key,ym)=>{ const k=key+"|"+ym; return g[k]||(g[k]={key,ym,eerr:0,proy:0,cods:new Set(),leyenda:"",descCuenta:""}); };
+  const claveInfo=key=>porClave[key]||(porClave[key]={eerr:new Set(),proy:new Set(),n03:0});
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i]; if(!r) continue;
+    const tipoAux=S(r[1]), key=S(r[6])+"\u241F"+S(r[7])+"\u241F"+S(r[8]);
+    if(tipoAux==="02 - EERR"){
+      if(r.length<10||!A_VENTA_CMV.has(S(r[3]))) continue;
+      const ym=ymDe(r[5]); if(!ym) continue;
+      const x=nodo(key,ym); x.eerr+=N(r[12]); if(!x.leyenda) x.leyenda=S(r[4]); if(!x.descCuenta) x.descCuenta=S(r[9]);
+      claveInfo(key).eerr.add(ym);
+    } else if(tipoAux==="03 - INSTRUCTIVO DE FABRICACION"&&S(r[2])&&r.length>=13){
+      if(!incluidas.has(i)) continue;
+      const ym=ymDe(r[5]); if(!ym) continue;
+      const x=nodo(key,ym); x.proy+=N(r[12]); x.cods.add(S(r[2])); if(!x.leyenda) x.leyenda=S(r[4]);
+      const ci=claveInfo(key); ci.proy.add(ym); ci.n03++;
+    }
+  }
+  let filas=Object.values(g).filter(x=>Math.abs(x.eerr-x.proy)>=0.5&&!mesBloqueado(x.ym)).map(x=>{
+    const [tipo,nro,cuenta]=x.key.split("\u241F"), ci=porClave[x.key], dif=x.eerr-x.proy;
+    let motivo;
+    if(!ci.n03) motivo="Sin proyecto (Aux3) cargado en el asiento";
+    else if(Math.abs(x.proy)<0.5&&[...ci.proy].some(m=>m!==x.ym)) motivo="El renglón de proyecto (03) tiene fecha de otro mes: "+[...ci.proy].filter(m=>m!==x.ym).map(mesLabel).join(", ");
+    else if(Math.abs(x.eerr)<0.5&&[...ci.eerr].some(m=>m!==x.ym)) motivo="La línea A del 02 tiene fecha de otro mes: "+[...ci.eerr].filter(m=>m!==x.ym).map(mesLabel).join(", ");
+    else motivo="Los importes de proyecto (03) y de línea A (02) son distintos";
+    return {ym:x.ym,tipo,nro,cuenta,descCuenta:x.descCuenta,leyenda:x.leyenda,cods:[...x.cods].sort().join(", "),eerr:Math.round(x.eerr*100)/100,proy:Math.round(x.proy*100)/100,dif:Math.round(dif*100)/100,motivo};
+  });
+  filas.sort((a,b)=>Math.abs(b.dif)-Math.abs(a.dif));
+  const total=Math.round(filas.reduce((s,x)=>s+x.dif,0)*100)/100;
+  const n=filas.length;
+  return {filas:filas.slice(0,300),n,truncado:n>300,total,carga:new Date().toISOString().slice(0,10)};
+}
 function parseRawLedgerCMV(rows){
   const S=s=>(s==null?"":(""+s).trim());
   const N=x=>{const v=typeof x==="number"?x:parseFloat(x);return isNaN(v)?0:v;};
@@ -7554,6 +7643,7 @@ async function onCargarInformeCrudo(file){
     try{ modMergeMov(modAgregarMov(rows)); MOD_IDX=null; }catch(e){ console.warn("modulos:",e); }
     const resC=parseRawLedgerCMV(rows);
     aplicarCMVDesdeCrudo(resC);
+    try{ CMV_DESCUADRE=calcularDescuadreCMV(rows); }catch(e){ console.warn("descuadre CMV:",e); }
     msgEl.textContent="Guardando en Supabase...";
     const fallasGuardado=await guardarTodoEnSupabase();
     const f=document.getElementById("from"),t=document.getElementById("to");
