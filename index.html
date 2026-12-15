@@ -228,6 +228,10 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
 #cmvTabla td.fzc,#cmvTabla th.fzc{position:sticky;left:0;z-index:2;background:var(--card);min-width:170px;max-width:170px;overflow:hidden;text-overflow:ellipsis;}
 #cmvTabla thead th.fzc{z-index:6;background:#EDEBE1;}
 #dicTablaOfic,#dicTablaBill,#dicTablaIdx{font-size:10px;}
+.dic-btn{padding:5px 9px;font-size:11.5px;}
+/* tiradores de columna para las tablas que viven en .eerr-wrap / .pto-wrap sin ser table.grid */
+.eerr-wrap th .col-resizer,.pto-wrap th .col-resizer{position:absolute;top:0;right:0;width:8px;height:100%;cursor:col-resize;z-index:8;}
+.eerr-wrap th .col-resizer:hover,.eerr-wrap th .col-resizer.active,.pto-wrap th .col-resizer:hover,.pto-wrap th .col-resizer.active{background:rgba(95,122,78,.25);}
 #dicTablaOfic th,#dicTablaOfic td,#dicTablaBill th,#dicTablaBill td,#dicTablaIdx th,#dicTablaIdx td{padding:3px 6px;}
 #dicTablaOfic thead th,#dicTablaBill thead th,#dicTablaIdx thead th{position:sticky;top:0;z-index:5;background:#EDEBE1;}
 #cmvTabla tbody td{border-bottom:1px solid #F0EBDD;font-variant-numeric:tabular-nums;}
@@ -584,9 +588,9 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   </div>
   <div class="kpis" id="dicKpis"></div>
   <div class="grid3">
-    <div class="panel"><h3>USD Oficial — diario</h3><div class="table-wrap eerr-wrap"><table id="dicTablaOfic"></table></div></div>
-    <div class="panel"><h3>USD Billete — diario</h3><div class="table-wrap eerr-wrap"><table id="dicTablaBill"></table></div></div>
-    <div class="panel"><h3>Índice FACPCE (IPC Nac. empalme IPIM) — mensual</h3><div class="table-wrap eerr-wrap"><table id="dicTablaIdx"></table></div></div>
+    <div class="panel"><h3>USD Oficial — diario</h3><div class="bar" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:0 0 6px"><button class="btn dic-btn" onclick="autoFitTable('dicTablaOfic')">Ajustar columnas</button><button class="btn dic-btn" onclick="tpRestaurar('dicTablaOfic')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn dic-btn" id="dicTablaOficQF" style="display:none" onclick="tpFiltroLimpiar('dicTablaOfic')">Quitar filtro</button></div><div class="table-wrap eerr-wrap"><table id="dicTablaOfic"></table></div></div>
+    <div class="panel"><h3>USD Billete — diario</h3><div class="bar" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:0 0 6px"><button class="btn dic-btn" onclick="autoFitTable('dicTablaBill')">Ajustar columnas</button><button class="btn dic-btn" onclick="tpRestaurar('dicTablaBill')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn dic-btn" id="dicTablaBillQF" style="display:none" onclick="tpFiltroLimpiar('dicTablaBill')">Quitar filtro</button></div><div class="table-wrap eerr-wrap"><table id="dicTablaBill"></table></div></div>
+    <div class="panel"><h3>Índice FACPCE (IPC Nac. empalme IPIM) — mensual</h3><div class="bar" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:0 0 6px"><button class="btn dic-btn" onclick="autoFitTable('dicTablaIdx')">Ajustar columnas</button><button class="btn dic-btn" onclick="tpRestaurar('dicTablaIdx')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn dic-btn" id="dicTablaIdxQF" style="display:none" onclick="tpFiltroLimpiar('dicTablaIdx')">Quitar filtro</button></div><div class="table-wrap eerr-wrap"><table id="dicTablaIdx"></table></div></div>
   </div>
   <div class="foot" id="dicFoot"></div>
   <div class="updbar"><button class="btn updbtn" id="tcOvBtn" style="background:#8a5a3d">⟳ Cargar tabla TC por comprobante</button><input type="file" id="tcOvFile" accept=".xlsx" style="display:none"><span id="tcOvMsg" class="updmsg">Corrección manual del dólar blue para movimientos "ContaParam" puntuales, por Nro. de comprobante — no es parte del diccionario compartido con Compras. Subí un Excel con una hoja "TC" (o la primera hoja) con columnas "Nro. comprobante" y "TC Bill". Reemplaza por completo la tabla anterior.</span></div>
@@ -3371,10 +3375,10 @@ async function initDic(){
    ya con la regla de la app aplicada -- para Oficial siempre venta; para Billete, venta hasta el corte y
    promedio despues, ver BILL_CORTE_PROMEDIO). Promedio en la tabla es SIEMPRE compra/venta simple, para que
    se pueda comparar contra el valor que la app efectivamente usa (columna "Usado por la app"). */
-function tablaMonedaDic(raw,val,desde,hasta){
+function tablaMonedaDic(raw,val,desde,hasta,id){
   const keys=Object.keys(val||{}).sort();
   const d0=desde||keys[0], d1=hasta||keys[keys.length-1];
-  const head=`<thead><tr><th>Fecha</th><th>Compra</th><th>Venta</th><th>Promedio</th><th style="white-space:normal;max-width:70px">Usado por la app</th></tr></thead>`;
+  const head=`<thead><tr><th>${tpTh(id,"Fecha")}</th><th>Compra</th><th>Venta</th><th>Promedio</th><th style="white-space:normal;max-width:70px">Usado por la app</th></tr></thead>`;
   if(!d0||!d1) return head+'<tbody><tr><td colspan="5" class="note">Sin datos en el rango elegido.</td></tr></tbody>';
   let rows="";
   for(let d=new Date(d1+"T00:00:00Z"),dIni=new Date(d0+"T00:00:00Z");d>=dIni;d.setUTCDate(d.getUTCDate()-1)){
@@ -3388,8 +3392,8 @@ function tablaMonedaDic(raw,val,desde,hasta){
 }
 function renderDic(){
   const desde=document.getElementById("dicDesde").value, hasta=document.getElementById("dicHasta").value;
-  document.getElementById("dicTablaOfic").innerHTML=tablaMonedaDic(HIST_CAMBIARIO.oficRaw,HIST_CAMBIARIO.ofic,desde,hasta);
-  document.getElementById("dicTablaBill").innerHTML=tablaMonedaDic(HIST_CAMBIARIO.billRaw,HIST_CAMBIARIO.bill,desde,hasta);
+  document.getElementById("dicTablaOfic").innerHTML=tablaMonedaDic(HIST_CAMBIARIO.oficRaw,HIST_CAMBIARIO.ofic,desde,hasta,"dicTablaOfic");
+  document.getElementById("dicTablaBill").innerHTML=tablaMonedaDic(HIST_CAMBIARIO.billRaw,HIST_CAMBIARIO.bill,desde,hasta,"dicTablaBill");
 
   const idxMeses=Object.keys(HIST_CAMBIARIO.facpce||{}).sort().filter(m=>(!desde||m>=desde.slice(0,7))&&(!hasta||m<=hasta.slice(0,7)));
   const idxAncla=HIST_CAMBIARIO.facpce[HIST_CAMBIARIO.facpce_last];
@@ -3401,8 +3405,10 @@ function renderDic(){
     const factorAxi=idxAncla?(idxAncla/v):null;
     rowsIdx+=`<tr><td>${m}</td><td>${fmtTC(v)}</td><td>${varm!=null?varm.toFixed(2)+"%":"–"}</td><td><b>${factorAxi!=null?factorAxi.toFixed(4):"–"}</b></td></tr>`;
   });
-  document.getElementById("dicTablaIdx").innerHTML=`<thead><tr><th>Período</th><th>Índice</th><th>Var. mensual</th><th>Factor AXI</th></tr></thead><tbody>${rowsIdx||'<tr><td colspan="4" class="note">Sin datos en el rango elegido.</td></tr>'}</tbody>`;
+  document.getElementById("dicTablaIdx").innerHTML=`<thead><tr><th>${tpTh("dicTablaIdx","Período")}</th><th>Índice</th><th>Var. mensual</th><th>Factor AXI</th></tr></thead><tbody>${rowsIdx||'<tr><td colspan="4" class="note">Sin datos en el rango elegido.</td></tr>'}</tbody>`;
 
+  // Estandar de tablas (CLAUDE.md): columnas redimensionables + filtro por la primera columna (fecha / periodo).
+  try{ ["dicTablaOfic","dicTablaBill","dicTablaIdx"].forEach(id=>{ TP_FUENTE[id]={rerender:()=>tpFiltrarFilas(id),fijas:[]}; tpMejorar(id); }); }catch(e){ console.warn("diccionario estandar:",e); }
   document.getElementById("dicKpis").innerHTML=[
     ["USD Oficial hasta",HIST_CAMBIARIO.ofic_last||"–"],
     ["USD Billete hasta",HIST_CAMBIARIO.bill_last||"–"],
