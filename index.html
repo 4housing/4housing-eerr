@@ -267,6 +267,8 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
 .updbar{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:10px 14px;background:#fbf7ee;border:1px solid #e6ddcb;border-radius:10px}
 .updbtn{background:#5b7a4b;color:#fff;border:none;font-weight:600;white-space:nowrap}
 .updbtn:hover{background:#4d6940}
+.etp-seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}.etp-seg button{border:0;background:#fff;padding:3px 7px;font-size:11px;cursor:pointer;color:var(--ink)}.etp-seg button.on{background:#5f7a4e;color:#fff}.etp-seg button:disabled{cursor:default;opacity:.7}
+#etProy input.etp-sug{color:#8a8a8a;font-style:italic}#etProy input.etp-man{font-weight:700}#etProy .etp-av{color:#b5462a;font-size:11px}
 .updmsg{font-size:12px;color:#8a7a5f}.updmsg.ok{color:#2c7a2c}.updmsg.err{color:#b5462a}
 </style></head>
 <body><div class="app">
@@ -596,6 +598,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="ctl"><label>Moneda</label><select id="etCur"><option value="0">Pesos (ARS)</option><option value="1">USD Oficial</option><option value="2">USD Billete</option><option value="3">Ajustado x inflación (AXI)</option></select></div>
   </div>
   <div class="cmvctrl" style="margin:0 0 8px"><div class="cc-note" style="margin:0">Resultado real por etapa. Cada <b>proyecto</b> entra completo (todos sus meses) en la etapa que tiene asignada en la solapa Proyectos · CMV (columna Etapa). <b>Estructura</b>, <b>otros resultados</b> y <b>acopio/EPP/consumibles/gas/gasoil</b> van por <b>mes calendario</b>. Lo reclasificado a Inversión no cuenta. Es solo el resultado real: las proyecciones vienen en el próximo paso.</div></div>
+  <div id="etAviso"></div>
   <div id="etControl" class="cmvctrl"></div>
   <div class="bar" style="margin:6px 0">
     <button class="btn" onclick="exportTablaGen('etResumen','analisis_etapas_resumen')">Descargar Excel</button>
@@ -613,6 +616,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <button class="btn" id="etProyectosQF" style="display:none" onclick="tpFiltroLimpiar('etProyectos')">Quitar filtro</button>
   </div>
   <div class="table-wrap eerr-wrap"><table id="etProyectos" class="grid"></table></div>
+  <div id="etProy" class="cmvctrl" style="margin-top:16px"></div>
 </div>
 
 <div id="view-dic" style="display:none">
@@ -3009,30 +3013,223 @@ function calcularEtapas(cur){
   });
   return {cols,nEt,proy,R,eerrNeto};
 }
+/* ===== Proyeccion en Analisis por etapas (a pedido de Micaela, 2026-12) =====
+   Se carga en la misma solapa: lineas de ingresos/gastos por proyecto (proyecto, I/G, mes, importe, nota) y la estructura
+   y otros resultados por concepto (metodo: ultimo mes cerrado / promedio de N meses cerrados / monto fijo / manual, con
+   valores propuestos que se pisan a mano, y notas). Se guarda con el boton "Guardar proyeccion" (clave ETAPAS_PROY de eerr_estado,
+   sin SQL): queda la ULTIMA con fecha y quien la guardo. Mientras se edita es un borrador (ETP_BORR) que NO se guarda con la carga
+   del crudo. El mes abierto (hoy el ultimo cargado) muestra lo real y una columna "adicional". Si despues se cargan meses reales
+   que tenian proyeccion, aparece un aviso arriba para que se revise. No se proyectan buckets (acopio, EPP...): impactan al erogarse. */
+let ETAPAS_PROY=null, ETP_BORR=null, ETP_DIRTY=false, ETP_MSG={t:"",c:""};
+const ymAdd=(ym,n)=>{ let [y,m]=ym.split("-").map(Number); m+=n; y+=Math.floor((m-1)/12); m=((m-1)%12+12)%12+1; return y+"-"+String(m).padStart(2,"0"); };
+const ymDeMMAAAA=s=>{ const n=parseMMAAAA(s); return n===null?"":Math.floor(n/100)+"-"+String(n%100).padStart(2,"0"); };
+const ymAMMAAAA=ym=>ym&&/^\d{4}-\d{2}$/.test(ym)?ym.slice(5)+"/"+ym.slice(0,4):"";
+function etpGrupos(){ return ORDEN_EERR.filter(g=>ESTRUCTURA1.has(g)||SERVICIOS.has(g)); }
+function etpCfgDef(g){ if(g==="N) SUELDOS") return {metodo:"ult",n:3,fijo:0}; if(g==="O) IMPUESTOS"||SERVICIOS.has(g)) return {metodo:"manual",n:3,fijo:0}; return {metodo:"prom",n:3,fijo:0}; }
+function etpBorrador(){
+  if(!ETP_BORR) ETP_BORR=JSON.parse(JSON.stringify(ETAPAS_PROY||{moneda:2,horizonte:"",cierraUltimo:false,nota:"",lineas:[],est:{}}));
+  if(!ETP_BORR.horizonte){ const me=DATA.meses||[]; if(me.length) ETP_BORR.horizonte=ymAdd(me[me.length-1],5); }
+  return ETP_BORR;
+}
+function etpActual(){ return ETP_BORR||ETAPAS_PROY; }
+function etpCalc(b,cur){
+  const me=DATA.meses||[], ultimo=me[me.length-1]||"", abierto=(b.cierraUltimo||!ultimo)?"":ultimo;
+  const ini=abierto||(ultimo?ymAdd(ultimo,1):""), meses=[];
+  if(ini&&b.horizonte){ for(let m=ini;m<=b.horizonte&&meses.length<60;m=ymAdd(m,1)) meses.push(m); }
+  const cerrados=me.filter(m=>m!==abierto), gobj={}; DATA.grupos.forEach(x=>{gobj[x.grupo]=x;});
+  const real=(g,m)=>gobj[g]?disp(gobj[g],m,cur):0, est={};
+  etpGrupos().forEach(g=>{
+    const e=Object.assign({},etpCfgDef(g),(b.est||{})[g]||{}), ov=e.ov||{}, memo={};
+    const ult=cerrados.length?real(g,cerrados[cerrados.length-1]):0;
+    const nn=Math.max(1,Math.min(+e.n||3,cerrados.length||1)), ultN=cerrados.slice(-nn);
+    const prom=ultN.length?ultN.reduce((t,m)=>t+real(g,m),0)/ultN.length:0;
+    const baseGen=e.metodo==="ult"?ult:(e.metodo==="prom"?prom:(e.metodo==="fijo"?(+e.fijo||0):0));
+    let total; // valor del mes: real (cerrado), real + adicional (abierto) o proyectado completo (futuro)
+    const base=m=>{ if(g==="N) SUELDOS"&&e.metodo!=="manual"&&(m.slice(5)==="06"||m.slice(5)==="12")) return total(ymAdd(m,-1))*1.5; return baseGen; };
+    const adic=m=>{ if(ov[m]!==undefined) return ov[m]; const bs=base(m), pp=bs-real(g,m); return (pp===0||Math.sign(pp)!==Math.sign(bs))?0:pp; };
+    total=m=>{ if(memo[m]!==undefined) return memo[m]; let v; if(cerrados.includes(m)) v=real(g,m); else if(m===abierto) v=real(g,m)+adic(m); else v=(ov[m]!==undefined)?ov[m]:base(m); return memo[m]=v; };
+    const cel={}; meses.forEach(m=>{ const esAb=m===abierto; cel[m]={v:esAb?adic(m):(ov[m]!==undefined?ov[m]:base(m)),propuesto:ov[m]===undefined,real:esAb?real(g,m):null}; });
+    est[g]={cfg:e,cel,base:baseGen};
+  });
+  const lineas=(b.lineas||[]).map(l=>{
+    const ym=l.mes||""; let aviso="";
+    if(!/^\d{4}-\d{2}$/.test(ym)) aviso="Falta el mes (MM/AAAA)"; else if(cerrados.includes(ym)) aviso="Ese mes ya tiene datos reales: no se suma";
+    else if(ym>b.horizonte) aviso="Fuera del horizonte: no se suma"; else if(ini&&ym<ini) aviso="Anterior al período proyectado: no se suma";
+    const imp=Math.abs(+l.imp||0), suma=!aviso&&imp>0;
+    return {l,aviso,v:suma?(l.tipo==="I"?1:-1)*imp:0};
+  });
+  return {meses,abierto,ini,est,lineas,cerrados};
+}
+function etpAgregar(P,C){
+  const colDe=cod=>{ if(!cod) return C.nEt; const x=C.proy.find(q=>q.cod===cod); let c; if(x) c=x.col; else { const ef=effProj(cod); c=ef.inv?"inv":(etapaEfectiva(cod)||"sin"); } return typeof c==="number"?c:C.nEt; };
+  const A={ing:{},gas:{},est:{},otr:{},meses:{},cols:new Set()};
+  P.lineas.forEach(r=>{ if(!r.v) return; const c=colDe(r.l.cod), d=r.v>0?A.ing:A.gas; d[c]=(d[c]||0)+r.v; A.cols.add(c); });
+  etpGrupos().forEach(g=>{ const dst=SERVICIOS.has(g)?A.otr:A.est; dst[g]={}; P.meses.forEach(m=>{ const v=P.est[g].cel[m].v; if(!v) return; const c=Math.min(etapaDeMes(m),C.nEt); dst[g][c]=(dst[g][c]||0)+v; A.cols.add(c); }); });
+  P.meses.forEach(m=>{ const c=Math.min(etapaDeMes(m),C.nEt); A.cols.add(c); if(m!==P.abierto) A.meses[c]=(A.meses[c]||0)+1; });
+  return A;
+}
+function etpFechaTxt(g){ if(!g||!g.fecha) return ""; const d=new Date(g.fecha); return d.toLocaleDateString("es-AR")+" "+d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"}); }
+function etpAviso(cur){
+  const el=document.getElementById("etAviso"); if(!el) return;
+  const sv=ETAPAS_PROY; if(!sv||!sv.guardado){ el.innerHTML=""; return; }
+  const me=DATA.meses||[], ult=me[me.length-1]||"", g=sv.guardado;
+  let h=`<div class="sg-alerta sg-suave">Proyección guardada el <b>${esc(etpFechaTxt(g))}</b>${g.quien?" por <b>"+esc(g.quien)+"</b>":""} \u00b7 hasta ${esc(mesLabel(sv.horizonte||ult))} \u00b7 en ${esc(MONEDA_NOMBRE[sv.moneda])}${ETP_DIRTY?' \u00b7 <b>hay cambios sin guardar</b>':""}.</div>`;
+  const hayEst=etpGrupos().some(x=>((sv.est||{})[x]&&(sv.est[x].metodo||etpCfgDef(x).metodo))!=="manual"&&(Object.assign({},etpCfgDef(x),sv.est[x]||{}).metodo!=="manual"));
+  const ya=me.filter(m=>g.ultimoMes&&m>=g.ultimoMes&&m<ult&&m<=sv.horizonte).filter(m=>{
+    if((sv.lineas||[]).some(l=>l.mes===m&&Math.abs(+l.imp||0)>0)) return true;
+    return etpGrupos().some(x=>{ const e=Object.assign({},etpCfgDef(x),(sv.est||{})[x]||{}); return e.metodo!=="manual"||(e.ov&&e.ov[m]!==undefined&&e.ov[m]!==0); });
+  });
+  if(ya.length) h=`<div class="sg-alerta"><b>\u26A0 Revisá la proyección:</b> hay proyección de ${ya.map(mesLabel).join(", ")} y ya cargaste datos reales de ${ya.length>1?"esos meses":"ese mes"} (la proyección se guardó el ${esc(etpFechaTxt(g))}). Actualizala con lo real y volvé a guardarla.</div>`+h;
+  el.innerHTML=h;
+}
+function etpPanel(P,b,C){
+  const box=document.getElementById("etProy"); if(!box) return;
+  const ed=puedeEditar("etapas"), dis=ed?"":" disabled", sv=ETAPAS_PROY, cur=b.moneda;
+  const me=DATA.meses||[], ult=me[me.length-1]||"";
+  let h=`<div class="cc-h">Proyección</div>`;
+  h+=`<div class="cc-note" style="margin:0 0 6px">${sv&&sv.guardado?`Última guardada el <b>${esc(etpFechaTxt(sv.guardado))}</b>${sv.guardado.quien?" por <b>"+esc(sv.guardado.quien)+"</b>":""}.`:"Todavía no hay una proyección guardada."}${ETP_DIRTY?' <b style="color:#b5462a">Hay cambios sin guardar.</b>':""}${ETP_MSG.t?` <span class="${ETP_MSG.c}">${esc(ETP_MSG.t)}</span>`:""}</div>`;
+  h+=`<div class="controls" style="margin:0 0 8px"><div class="ctl"><label>Moneda de la proyección</label><select data-k="cfg:moneda"${dis}>${MONEDA_NOMBRE.map((n,i)=>`<option value="${i}"${i===b.moneda?" selected":""}>${esc(n)}</option>`).join("")}</select></div>`+
+    `<div class="ctl"><label>Proyectar hasta</label><input class="cmin txt" data-k="cfg:horizonte" value="${esc(ymAMMAAAA(b.horizonte))}" placeholder="MM/AAAA"${dis}></div>`+
+    `<div class="ctl"><label>Mes abierto</label><label style="font-weight:400;display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0"><input type="checkbox" data-k="cfg:cierra"${b.cierraUltimo?" checked":""}${dis}> considerar cerrado ${esc(ult?mesLabel(ult):"el último mes")}</label></div>`+
+    `<div class="ctl"><label>Nota general</label><input class="cmin" style="width:260px;text-align:left" data-k="cfg:nota" value="${esc(b.nota||"")}" placeholder="qué estoy proyectando"${dis}></div>`+
+    `<div class="ctl"><label>&nbsp;</label><div style="display:flex;gap:8px"><button class="btn" data-act="guardar"${dis}>Guardar proyección</button><button class="btn" data-act="descartar"${dis}>Descartar cambios</button></div></div></div>`;
+  h+=`<div class="cc-note" style="margin:6px 0 2px"><b>1. Ingresos y gastos por proyecto</b> (importe siempre positivo; el tipo define si suma o resta; en ${esc(MONEDA_NOMBRE[cur])}). Una fila por hito o cobro.</div>`;
+  const barra=id=>`<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" onclick="autoFitTable('${id}')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('${id}')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn" id="${id}QF" style="display:none" onclick="tpFiltroLimpiar('${id}')">Quitar filtro</button>`;
+  h+=barra("etProyLineas")+`<button class="btn" data-act="agregar"${dis}>+ Agregar fila</button></div><div class="table-wrap eerr-wrap" style="max-height:320px"><table id="etProyLineas" class="grid"></table></div>`;
+  h+=`<div class="cc-note" style="margin:12px 0 2px"><b>2. Estructura y otros resultados</b> (ingresos +, gastos \u2212, en ${esc(MONEDA_NOMBRE[cur])}). En gris, el valor propuesto por el método; escribí un número para pisarlo (queda en negrita) y borralo para volver al propuesto. ${P.abierto?`En <b>${esc(mesLabel(P.abierto))}</b> (mes abierto) se ve lo real y lo <b>adicional</b> que todavía no se cargó. `:""}Sueldos de junio y diciembre: se propone el mes anterior \u00d7 1,5. Impuestos y otros resultados: a mano, sin propuesta.</div>`;
+  h+=barra("etProyEst")+`</div><div class="table-wrap eerr-wrap" style="max-height:420px"><table id="etProyEst" class="grid"></table></div>`;
+  box.innerHTML=h;
+  // tabla de lineas
+  const tl=document.getElementById("etProyLineas"), idL="etProyLineas";
+  const aps=(PROJ_DATA.aperturas||[]).filter(a=>!a.es_bucket);
+  tl.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idL,"Proyecto")}</th><th>Ingreso / Gasto</th><th>Mes</th><th>Importe</th><th>Nota</th><th>Aviso</th><th></th></tr></thead><tbody>`+
+    (P.lineas.length?P.lineas.map((r,i)=>{ const l=r.l, nom=(aps.find(a=>a.codigo===l.cod)||{}).desc||l.cod||"";
+      return `<tr><td class="fz fz1"><span style="display:none">${esc(nom||"(sin proyecto)")}</span><input class="cmin" style="width:230px;text-align:left" data-k="l:${i}:cod" value="${esc(nom)}" placeholder="Proyecto (elegí de la lista)" autocomplete="off"${dis}></td>`+
+        `<td><button class="btn" data-act="tipo:${i}" style="padding:3px 10px"${dis}>${l.tipo==="I"?"Ingreso":"Gasto"}</button></td>`+
+        `<td><input class="cmin txt" data-k="l:${i}:mes" value="${esc(ymAMMAAAA(l.mes))}" placeholder="MM/AAAA"${dis}></td>`+
+        `<td><input class="cmin" data-k="l:${i}:imp" value="${l.imp?fmt(l.imp):""}" placeholder="0"${dis}></td>`+
+        `<td><input class="cmin" style="width:240px;text-align:left" data-k="l:${i}:nota" value="${esc(l.nota||"")}" placeholder="ej. hito 1"${dis}></td>`+
+        `<td class="etp-av">${esc(r.aviso)}</td><td><button class="btn" data-act="quitar:${i}" style="padding:3px 8px"${dis}>Quitar</button></td></tr>`; }).join(""):`<tr><td class="fz fz1 mut">Sin filas: agregá una con \u201C+ Agregar fila\u201D</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`)+`</tbody>`;
+  TP_FUENTE[idL]={rerender:()=>tpFiltrarFilas(idL),fijas:[]}; tpMejorar(idL);
+  // tabla de estructura
+  const te=document.getElementById("etProyEst"), idE="etProyEst", gs=etpGrupos();
+  const mh=P.meses.map(m=>m===P.abierto?`<th>${mesLabel(m)} real</th><th>${mesLabel(m)} adicional</th>`:`<th>${mesLabel(m)}</th>`).join("");
+  const segB=(g,e)=>`<div class="etp-seg">${[["ult","Últ."],["prom","Prom."],["fijo","Fijo"],["manual","Manual"]].map(([k,t])=>`<button class="${e.metodo===k?"on":""}" data-act="met:${esc(g)}:${k}"${dis} title="${k==="ult"?"Igual al último mes cerrado":k==="prom"?"Promedio de los últimos N meses cerrados":k==="fijo"?"Monto fijo por mes":"Sin propuesta: cargás vos"}">${t}</button>`).join("")}</div>`;
+  const sumTot={};
+  const rowsE=gs.map(g=>{ const x=P.est[g], e=x.cfg; let tot=0;
+    const cells=P.meses.map(m=>{ const c=x.cel[m]; tot+=c.v;
+      const inp=`<td><input class="cmin ${c.propuesto?"etp-sug":"etp-man"}" data-k="e:${esc(g)}:${m}" value="${Math.abs(c.v)<0.5&&c.propuesto?"":fmt(c.v)}" placeholder="0"${dis}></td>`;
+      return m===P.abierto?`<td style="text-align:right;color:var(--muted)">${fmt(c.real)}</td>${inp}`:inp; }).join("");
+    P.meses.forEach(m=>{ sumTot[m]=(sumTot[m]||0)+x.cel[m].v; });
+    return `<tr><td class="fz fz1">${esc(g)}</td><td>${segB(g,e)}</td><td><input class="cmin txt" style="width:44px" data-k="n:${esc(g)}" value="${e.n||3}"${e.metodo==="prom"?"":" disabled"}${ed?"":" disabled"}></td><td><input class="cmin" style="width:90px" data-k="fijo:${esc(g)}" value="${e.fijo?fmt(e.fijo):""}" placeholder="0"${e.metodo==="fijo"?"":" disabled"}${ed?"":" disabled"}></td>${cells}<td style="text-align:right"><b>${fmt(tot)}</b></td><td><input class="cmin" style="width:200px;text-align:left" data-k="en:${esc(g)}" value="${esc(e.nota||"")}" placeholder="nota"${dis}></td></tr>`; }).join("");
+  const totRow=`<tr class="subtotal"><td class="fz fz1">Total proyectado (estructura + otros)</td><td></td><td></td><td></td>${P.meses.map(m=>m===P.abierto?`<td></td><td style="text-align:right">${fmt(sumTot[m]||0)}</td>`:`<td style="text-align:right">${fmt(sumTot[m]||0)}</td>`).join("")}<td style="text-align:right">${fmt(Object.values(sumTot).reduce((t,v)=>t+v,0))}</td><td></td></tr>`;
+  te.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idE,"Concepto")}</th><th>Método</th><th>N meses</th><th>Monto fijo</th>${mh}<th>Total proyectado</th><th>Nota</th></tr></thead><tbody>${rowsE}${totRow}</tbody>`;
+  TP_FUENTE[idE]={rerender:()=>tpFiltrarFilas(idE),fijas:["subtotal"]}; tpMejorar(idE);
+}
+function etpRefrescar(){ const k=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.k:null; renderEtapas(); if(k){ const n=document.querySelector('#etProy [data-k="'+k.replace(/"/g,'\\"')+'"]'); if(n&&!n.disabled) n.focus(); } }
+function etpCambio(ev){
+  const t=ev.target, k=t.dataset&&t.dataset.k; if(!k||!puedeEditar("etapas")) return;
+  const b=etpBorrador(), pt=k.split(":"); b.est=b.est||{};
+  const est=g=>(b.est[g]=b.est[g]||{});
+  if(k==="cfg:moneda"){ const nv=+t.value; if((b.lineas.length||Object.values(b.est).some(x=>x.ov&&Object.keys(x.ov).length||x.fijo))&&!confirm("Los importes ya cargados se van a tomar en "+MONEDA_NOMBRE[nv]+" SIN convertirlos. ¿Seguís?")){ t.value=b.moneda; return; } b.moneda=nv; }
+  else if(k==="cfg:horizonte"){ const ym=ymDeMMAAAA(t.value); if(ym) b.horizonte=ym; }
+  else if(k==="cfg:cierra") b.cierraUltimo=t.checked;
+  else if(k==="cfg:nota") b.nota=t.value;
+  else if(pt[0]==="l"){ const l=b.lineas[+pt[1]]; if(!l) return;
+    if(pt[2]==="mes") l.mes=ymDeMMAAAA(t.value); else if(pt[2]==="imp") l.imp=Math.abs(parseNum(t.value)); else if(pt[2]==="nota") l.nota=t.value; }
+  else if(pt[0]==="e"){ const g=pt[1], m=pt[2], e=est(g); e.ov=e.ov||{}; if(String(t.value).trim()==="") delete e.ov[m]; else e.ov[m]=parseNum(t.value); }
+  else if(pt[0]==="n"){ est(pt[1]).n=Math.max(1,Math.round(parseNum(t.value))||3); }
+  else if(pt[0]==="fijo"){ est(pt[1]).fijo=parseNum(t.value); }
+  else if(pt[0]==="en"){ est(pt[1]).nota=t.value; }
+  else return;
+  ETP_DIRTY=true; ETP_MSG={t:"",c:""};
+  setTimeout(etpRefrescar,0);
+}
+function etpClick(ev){
+  const bt=ev.target.closest&&ev.target.closest("button[data-act]"); if(bt&&puedeEditar("etapas")){
+    const act=bt.dataset.act.split(":"), b=etpBorrador(); b.est=b.est||{};
+    if(act[0]==="guardar"){ etpGuardar(); return; }
+    if(act[0]==="descartar"){ if(ETP_DIRTY&&!confirm("Se pierden los cambios sin guardar. ¿Seguís?")) return; ETP_BORR=null; ETP_DIRTY=false; ETP_MSG={t:"",c:""}; renderEtapas(); return; }
+    if(act[0]==="empezar"){ ETP_DIRTY=true; ETP_MSG={t:"",c:""}; renderEtapas(); return; }
+    if(act[0]==="agregar") b.lineas.push({id:Date.now()+"",cod:"",tipo:"I",mes:"",imp:0,nota:""});
+    else if(act[0]==="quitar") b.lineas.splice(+act[1],1);
+    else if(act[0]==="tipo"){ const l=b.lineas[+act[1]]; if(l) l.tipo=l.tipo==="I"?"G":"I"; }
+    else if(act[0]==="met"){ const g=bt.dataset.act.split(":").slice(1,-1).join(":"), k=act[act.length-1]; (b.est[g]=b.est[g]||{}).metodo=k; }
+    else return;
+    ETP_DIRTY=true; ETP_MSG={t:"",c:""}; renderEtapas();
+  }
+}
+async function etpGuardar(){
+  const b=etpBorrador(), me=DATA.meses||[], prev=ETAPAS_PROY;
+  b.guardado={fecha:new Date().toISOString(),quien:PERM_EERR.nombre||"",ultimoMes:me[me.length-1]||""};
+  ETAPAS_PROY=JSON.parse(JSON.stringify(b));
+  let r=null; try{ r=await guardarClave('ETAPAS_PROY',ETAPAS_PROY); }catch(e){ r={ok:false,error:String(e&&e.message||e)}; }
+  if(r&&r.ok){ ETP_BORR=null; ETP_DIRTY=false; ETP_MSG={t:"Guardada.",c:"updmsg ok"}; }
+  else { ETAPAS_PROY=prev; delete b.guardado; ETP_MSG={t:"No se pudo guardar: "+((r&&r.error)||"error desconocido")+". Los cambios siguen en pantalla.",c:"updmsg err"}; }
+  renderEtapas();
+}
+/* Selector de proyecto (lista propia que sugiere mientras se escribe, mismo aspecto que el del concepto de Inversiones) */
+const ETP_SUG={el:null,idx:-1,items:[]};
+function etpSugCerrar(){ const p=document.getElementById("invSugPop"); if(p) p.remove(); ETP_SUG.el=null; ETP_SUG.idx=-1; ETP_SUG.items=[]; }
+function etpSugAbrir(el){
+  const q=(el.value||"").trim().toUpperCase(), aps=(PROJ_DATA.aperturas||[]).filter(a=>!a.es_bucket);
+  const todos=[{cod:"",txt:"(sin proyecto)"}].concat(aps.map(a=>({cod:a.codigo,txt:a.desc||a.codigo})).sort((x,y)=>x.txt<y.txt?-1:1));
+  const items=q?todos.filter(c=>c.txt.toUpperCase().includes(q)):todos;
+  ETP_SUG.el=el; ETP_SUG.items=items; ETP_SUG.idx=-1;
+  let p=document.getElementById("invSugPop"); if(!p){ p=document.createElement("div"); p.id="invSugPop"; document.body.appendChild(p); }
+  p.innerHTML=items.length?items.map((c,i)=>`<div class="inv-sug-it${c.cod===""?" sin":""}" data-i="${i}" onmousedown="event.preventDefault();etpSugElegir(${i})">${esc(c.txt)}</div>`).join(""):`<div class="inv-sug-vacio">Sin coincidencias</div>`;
+  const r=el.getBoundingClientRect(); p.style.minWidth=Math.max(240,Math.round(r.width))+"px";
+  p.style.top=(window.scrollY+r.bottom+3)+"px"; p.style.left=(window.scrollX+Math.max(8,Math.min(r.left,document.documentElement.clientWidth-p.offsetWidth-8)))+"px";
+}
+function etpSugElegir(i){
+  const el=ETP_SUG.el, c=ETP_SUG.items[i]; if(!el||!c) return; const k=el.dataset.k.split(":"), b=etpBorrador(), l=b.lineas[+k[1]];
+  etpSugCerrar(); if(l){ l.cod=c.cod; ETP_DIRTY=true; ETP_MSG={t:"",c:""}; el.dataset.sug="1"; renderEtapas(); }
+}
+function etpSugTecla(ev){
+  const el=ev.target; if(!el.dataset||!/^l:\d+:cod$/.test(el.dataset.k||"")) return;
+  if(ev.key==="Escape"){ etpSugCerrar(); el.blur(); return; }
+  if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){ ev.preventDefault(); const n=ETP_SUG.items.length; if(!n) return; ETP_SUG.idx=ev.key==="ArrowDown"?(ETP_SUG.idx+1)%n:(ETP_SUG.idx<=0?n-1:ETP_SUG.idx-1); const p=document.getElementById("invSugPop"); if(p){ p.querySelectorAll(".inv-sug-it").forEach((d,k)=>d.classList.toggle("on",k===ETP_SUG.idx)); } return; }
+  if(ev.key==="Enter"){ ev.preventDefault(); if(ETP_SUG.idx>=0) etpSugElegir(ETP_SUG.idx); else if(ETP_SUG.items.length===1) etpSugElegir(0); }
+}
+(function(){
+  const box=document.getElementById("etProy"); if(!box) return;
+  box.addEventListener("change",ev=>{ if(/^l:\d+:cod$/.test((ev.target.dataset||{}).k||"")) return; etpCambio(ev); });
+  box.addEventListener("click",etpClick);
+  box.addEventListener("focusin",ev=>{ const t=ev.target; if(t.dataset&&/^l:\d+:cod$/.test(t.dataset.k||"")&&puedeEditar("etapas")){ t.dataset.prev=t.value; t.value=""; etpSugAbrir(t); } });
+  box.addEventListener("input",ev=>{ const t=ev.target; if(t.dataset&&/^l:\d+:cod$/.test(t.dataset.k||"")) etpSugAbrir(t); });
+  box.addEventListener("focusout",ev=>{ const t=ev.target; if(t.dataset&&/^l:\d+:cod$/.test(t.dataset.k||"")){ etpSugCerrar(); if(t.value==="") t.value=t.dataset.prev||""; } });
+  box.addEventListener("keydown",etpSugTecla);
+})();
+window.etpSugElegir=etpSugElegir;
+window.addEventListener("scroll",ev=>{ if(ETP_SUG.el&&!(ev.target&&ev.target.id==="invSugPop")) etpSugCerrar(); },true);
 function renderEtapas(){
   const t1=document.getElementById("etResumen"); if(!t1) return;
   const cur=+document.getElementById("etCur").value, C=calcularEtapas(cur), {cols,nEt,proy,R}=C;
+  const bAct=etpActual(); let P=null, A=null, pcols=[];
+  if(bAct&&(DATA.meses||[]).length){ P=etpCalc(bAct,bAct.moneda); if(bAct.moneda===cur){ A=etpAgregar(P,C); pcols=[...A.cols].filter(c=>typeof c==="number").sort((a,b)=>a-b); } }
   const nm=c=>c==="sin"?"Sin etapa":(c==="inv"?"Marcados como inversión":"Etapa "+c);
   const cls=v=>v>=0?"pos":"neg", cel=v=>`<td class="${cls(v)}" style="text-align:right">${Math.abs(v)<0.5?"\u2013":fmt(v)}</td>`;
   const sumCols=o=>cols.reduce((t,c)=>t+(o[c]||0),0), idR="etResumen";
-  const filaE=(lbl,o,clase)=>`<tr${clase?` class="${clase}"`:""}><td class="fz fz1">${lbl}</td>${cols.map(c=>cel(o[c]||0)).join("")}<td class="${cls(sumCols(o))}" style="text-align:right"><b>${fmt(sumCols(o))}</b></td></tr>`;
-  const sec=t=>`<tr class="section"><td class="fz fz1" colspan="${cols.length+2}"><span class="seclbl">${t}</span></td></tr>`;
+  const filaE=(lbl,o,clase,p)=>`<tr${clase?` class="${clase}"`:""}><td class="fz fz1">${lbl}</td>${cols.map(c=>cel(o[c]||0)).join("")}<td class="${cls(sumCols(o))}" style="text-align:right"><b>${fmt(sumCols(o))}</b></td>${pcols.map(e=>{const pv=(p&&p[e])||0; return cel(pv)+cel((o[e]||0)+pv);}).join("")}</tr>`;
+  const sec=t=>`<tr class="section"><td class="fz fz1" colspan="${cols.length+2+pcols.length*2}"><span class="seclbl">${t}</span></td></tr>`;
   const suma=(...os)=>{const o={}; cols.forEach(c=>o[c]=os.reduce((t,x)=>t+(x[c]||0),0)); return o;};
   const resProy=suma(R.ing,R.gas,R.rec);
+  const sumaP=(...os)=>{const o={}; pcols.forEach(c=>o[c]=os.reduce((t,x)=>t+((x&&x[c])||0),0)); return o;};
   const grEst=ORDEN_EERR.filter(g=>R.est[g]), grOtr=ORDEN_EERR.filter(g=>R.otr[g]);
   const sEst=suma(...grEst.map(g=>R.est[g])), sOtr=suma(...grOtr.map(g=>R.otr[g]));
   const neto=suma(resProy,R.bk,sEst,sOtr);
+  const pResP=A?sumaP(A.ing,A.gas):null, pEst=A?sumaP(...grEst.map(g=>A.est[g])):null, pOtr=A?sumaP(...grOtr.map(g=>A.otr[g])):null, pNeto=A?sumaP(pResP,pEst,pOtr):null;
   const mesesDe=c=>(typeof c==="number"?(R.meses[c]||[]):[]);
   const per=c=>{const l=mesesDe(c); return l.length?mesLabel(l[0])+" a "+mesLabel(l[l.length-1]):"";};
-  let rows=sec("Proyectos (por etapa asignada, todos sus meses)")+filaE("Ingresos de proyectos",R.ing)+filaE("Gastos de proyectos (CMV)",R.gas)+filaE("Reclasificado a Inversión (sale del costo)",R.rec)+filaE("Resultado de proyectos",resProy,"subtotal");
+  let rows=sec("Proyectos (por etapa asignada, todos sus meses)")+filaE("Ingresos de proyectos",R.ing,"",A&&A.ing)+filaE("Gastos de proyectos (CMV)",R.gas,"",A&&A.gas)+filaE("Reclasificado a Inversión (sale del costo)",R.rec)+filaE("Resultado de proyectos",resProy,"subtotal",pResP);
   rows+=sec("Acopio, EPP, consumibles, gas y gasoil (mes calendario)")+filaE("Buckets sin proyecto",R.bk,"subtotal");
-  rows+=sec("Estructura (mes calendario)")+grEst.map(g=>filaE(esc(g),R.est[g])).join("")+filaE("Resultado de estructura",sEst,"subtotal");
-  rows+=sec("Otros resultados (mes calendario)")+grOtr.map(g=>filaE(esc(g),R.otr[g])).join("")+filaE("Otros resultados",sOtr,"subtotal");
-  rows+=filaE("Resultado neto (sin inversiones)",neto,"result");
+  rows+=sec("Estructura (mes calendario)")+grEst.map(g=>filaE(esc(g),R.est[g],"",A&&A.est[g])).join("")+filaE("Resultado de estructura",sEst,"subtotal",pEst);
+  rows+=sec("Otros resultados (mes calendario)")+grOtr.map(g=>filaE(esc(g),R.otr[g],"",A&&A.otr[g])).join("")+filaE("Otros resultados",sOtr,"subtotal",pOtr);
+  rows+=filaE("Resultado neto (sin inversiones)",neto,"result",pNeto);
   const nMes=c=>mesesDe(c).length;
-  rows+=`<tr class="subtotal"><td class="fz fz1">Meses calendario de la etapa</td>${cols.map(c=>`<td style="text-align:right">${typeof c==="number"?nMes(c)+(per(c)?` <span class="mut" style="font-weight:400">(${per(c)})</span>`:""):"\u2013"}</td>`).join("")}<td style="text-align:right">${cols.filter(c=>typeof c==="number").reduce((t,c)=>t+nMes(c),0)}</td></tr>`;
-  rows+=`<tr class="subtotal"><td class="fz fz1">Resultado neto por mes calendario</td>${cols.map(c=>{const n=typeof c==="number"?nMes(c):0; return n?cel(neto[c]/n):`<td style="text-align:right">\u2013</td>`;}).join("")}<td></td></tr>`;
-  t1.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idR,"Concepto")} <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th>${cols.map(c=>`<th>${nm(c)}</th>`).join("")}<th>Total</th></tr></thead><tbody>${rows}</tbody>`;
+  rows+=`<tr class="subtotal"><td class="fz fz1">Meses calendario de la etapa</td>${cols.map(c=>`<td style="text-align:right">${typeof c==="number"?nMes(c)+(per(c)?` <span class="mut" style="font-weight:400">(${per(c)})</span>`:""):"\u2013"}</td>`).join("")}<td style="text-align:right">${cols.filter(c=>typeof c==="number").reduce((t,c)=>t+nMes(c),0)}</td>${pcols.map(e=>`<td style="text-align:right">${(A.meses[e]||0)}</td><td style="text-align:right">${nMes(e)+(A.meses[e]||0)}</td>`).join("")}</tr>`;
+  rows+=`<tr class="subtotal"><td class="fz fz1">Resultado neto por mes calendario</td>${cols.map(c=>{const n=typeof c==="number"?nMes(c):0; return n?cel(neto[c]/n):`<td style="text-align:right">\u2013</td>`;}).join("")}<td></td>${pcols.map(e=>{const n=nMes(e)+(A.meses[e]||0); return `<td></td>`+(n?cel(((neto[e]||0)+((pNeto&&pNeto[e])||0))/n):`<td></td>`);}).join("")}</tr>`;
+  t1.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idR,"Concepto")} <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th>${cols.map(c=>`<th>${nm(c)}</th>`).join("")}<th>Total</th>${pcols.map(e=>`<th>Etapa ${e} \u00b7 proyectado</th><th>Etapa ${e} \u00b7 con proyección</th>`).join("")}</tr></thead><tbody>${rows}</tbody>`;
   TP_FUENTE[idR]={rerender:()=>tpFiltrarFilas(idR),fijas:["section","subtotal","result"]}; tpMejorar(idR);
   // Control: lo repartido tiene que dar el Resultado neto (sin inversiones) del EERR
   const total=sumCols(neto), dif=total-C.eerrNeto, ok=Math.abs(dif)<Math.max(1,Math.abs(C.eerrNeto)*0.001);
@@ -3047,7 +3244,9 @@ function renderEtapas(){
     L.map(x=>`<tr><td class="fz fz1" title="${esc(x.cod)}">${esc(x.desc)}</td><td>${typeof x.col==="number"?x.col+(x.origen==="sugerida"?' <span class="mut">(sug.)</span>':""):(x.col==="inv"?"Inversión":"Sin etapa")}</td><td>${esc(x.ini)||"\u2013"}</td><td>${esc(x.cie)||"\u2013"}</td>${celP(x.ing)}${celP(x.gas)}${celP(x.rec)}<td class="${cls(x.res)}" style="text-align:right"><b>${fmt(x.res)}</b></td></tr>`).join("")+`</tbody>`;
   TP_FUENTE[idP]={rerender:()=>tpFiltrarFilas(idP),fijas:[]}; tpMejorar(idP);
   const ult=(DATA.meses||[]).slice(-1)[0];
-  document.getElementById("etFoot").innerHTML="Importes en "+MONEDA_NOMBRE[cur]+" \u00b7 ingresos en positivo, gastos en negativo. Corte de estructura: la etapa 1 llega hasta "+mesLabel(ETAPAS_CORTES[0])+" (hoy fijo; se podr\u00e1 cambiar en un paso siguiente). "+(ult?"El \u00faltimo mes cargado ("+mesLabel(ult)+") puede estar incompleto: afecta el \u00faltimo mes de la \u00faltima etapa y el promedio por mes. ":"")+"\u201cSugerida\u201d = etapa tomada de las fechas Inicio/Cierre porque no se fij\u00f3 a mano. Los proyectos reclasificados a Inversi\u00f3n muestran su resultado sin lo reclasificado.";
+  try{ etpAviso(cur); if(bAct&&P) etpPanel(P,bAct,C); else { const bx=document.getElementById("etProy"); if(bx) bx.innerHTML=`<div class="cc-h">Proyección</div><div class="cc-note">Todavía no hay una proyección. Podés cargar ingresos y gastos por proyecto y proyectar la estructura (último mes, promedio o monto fijo) hasta el mes que elijas. <button class="btn" data-act="empezar"${puedeEditar("etapas")?"":" disabled"}>Empezar una proyección</button></div>`; } }catch(e){ console.warn("proyeccion:",e); }
+  const nota=(bAct&&P&&bAct.moneda!==cur)?" \u26A0 La proyecci\u00f3n est\u00e1 cargada en "+MONEDA_NOMBRE[bAct.moneda]+": eleg\u00ed esa moneda para ver sus columnas (no se convierte, porque no hay cotizaciones futuras).":"";
+  document.getElementById("etFoot").innerHTML=nota+" Importes en "+MONEDA_NOMBRE[cur]+" \u00b7 ingresos en positivo, gastos en negativo. Corte de estructura: la etapa 1 llega hasta "+mesLabel(ETAPAS_CORTES[0])+" (hoy fijo; se podr\u00e1 cambiar en un paso siguiente). "+(ult?"El \u00faltimo mes cargado ("+mesLabel(ult)+") puede estar incompleto: afecta el \u00faltimo mes de la \u00faltima etapa y el promedio por mes. ":"")+"\u201cSugerida\u201d = etapa tomada de las fechas Inicio/Cierre porque no se fij\u00f3 a mano. Los proyectos reclasificados a Inversi\u00f3n muestran su resultado sin lo reclasificado.";
 }
 window.renderEtapas=renderEtapas;
 (function(){ const c=document.getElementById("etCur"); if(c) c.addEventListener("change",renderEtapas); })();
@@ -3353,6 +3552,7 @@ async function guardarTodoEnSupabase(){
     guardarClave('INVERSION_ORDEN',INVERSION_ORDEN),
     guardarClave('EERR_SIN_GRUPO',EERR_SIN_GRUPO),
     guardarClave('CMV_DESCUADRE',CMV_DESCUADRE),
+    (ETAPAS_PROY?guardarClave('ETAPAS_PROY',ETAPAS_PROY):Promise.resolve(null)),
     guardarClave('INVERSION_PROY_CONCEPTO',INVERSION_PROY_CONCEPTO),
     guardarClave('INVERSION_ORDEN_MODO',INVERSION_ORDEN_MODO),
   ]);
@@ -3380,12 +3580,12 @@ function quitarCuentasPtoEliminadas(){
 }
 async function cargarTodoDesdeSupabase(){
   if(!sbClient) return false;
-  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo,esg,ipc,iom,cmvd]=await Promise.all([
+  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo,esg,ipc,iom,cmvd,etpy]=await Promise.all([
     cargarClave('DATA'),cargarClave('CONFIG_PTO'),cargarClave('PROJ_DATA'),cargarClave('OVERRIDES'),cargarClave('PROJ_OV'),
     cargarClave('PROY_CTRL'),cargarClave('PROY_CTRL_OC'),cargarClave('PROY_CTRL_PF'),cargarClave('PROY_CTRL_MANUAL'),cargarClave('CMV_AVISOS'),
     cargarClave('HIST_LOCK'),cargarClave('TC_COMPROBANTE_OVERRIDE'),cargarClave('APERTURA_DETALLE'),cargarClave('APERTURA_ORDEN'),cargarClave('APERTURA_PTO'),
     cargarClave('APERTURA_AUX2_DETALLE'),cargarClave('APERTURA_ORDEN_AUX0N'),cargarClave('APERTURA_ESTRUCTURA_TOTAL'),
-    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN'),cargarClave('EERR_SIN_GRUPO'),cargarClave('INVERSION_PROY_CONCEPTO'),cargarClave('INVERSION_ORDEN_MODO'),cargarClave('CMV_DESCUADRE')
+    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN'),cargarClave('EERR_SIN_GRUPO'),cargarClave('INVERSION_PROY_CONCEPTO'),cargarClave('INVERSION_ORDEN_MODO'),cargarClave('CMV_DESCUADRE'),cargarClave('ETAPAS_PROY')
   ]);
   let hubo=false;
   if(d&&d.grupos){ DATA.grupos=d.grupos; DATA.meses=completarMeses(d.meses||DATA.meses); unificarGrupoInversiones(); hubo=true; }
@@ -3422,6 +3622,7 @@ async function cargarTodoDesdeSupabase(){
   if(Array.isArray(invo)){ INVERSION_ORDEN=invo; hubo=true; }
   if(esg&&esg.porGrupo){ EERR_SIN_GRUPO=esg; hubo=true; }
   if(cmvd&&Array.isArray(cmvd.filas)){ CMV_DESCUADRE=cmvd; hubo=true; }
+  if(etpy&&etpy.est&&Array.isArray(etpy.lineas)){ ETAPAS_PROY=etpy; hubo=true; }
   if(ipc&&typeof ipc==='object'&&!Array.isArray(ipc)){ INVERSION_PROY_CONCEPTO=ipc; hubo=true; }
   if(iom==='original'||iom==='monto'||iom==='manual'){ INVERSION_ORDEN_MODO=iom; hubo=true; }
   return hubo; // false = todavia no hay nada guardado, se queda con el historico de muestra embebido
