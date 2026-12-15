@@ -159,7 +159,7 @@ table.grid tr.result td.fzr{background:#EDEBE1;}
    Proyectos·CMV (nombres de proyecto como "PL0076 2 LA COMARCA RESTAURANTE"): antes se cortaban con "..." y no
    se podia leer el nombre completo salvo pasando el mouse. */
 #pTabla td.fz1{white-space:normal;overflow-wrap:anywhere;line-height:1.25;}
-#cmvTabla tbody td.fzc{white-space:normal;overflow-wrap:anywhere;line-height:1.25;text-overflow:clip;}
+#cmvTabla tbody td.fzc{white-space:nowrap;text-overflow:ellipsis;}
 .fz2{min-width:44px;max-width:70px;text-align:center!important;}
 .fz3{min-width:52px;}
 .fz4{min-width:92px;}
@@ -240,6 +240,9 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
 .cinv{cursor:pointer;width:15px;height:15px;}
 #cmvTabla tfoot td{position:sticky;bottom:0;z-index:4;background:#EFE7D4;font-weight:700;border-top:2px solid #C9B98E;}
 #cmvTabla tfoot td.fzc,#cmvTabla tfoot td.fzc2{z-index:8;background:#EFE7D4;}
+#cmvTabla.cmv-ajustada td.fzc,#cmvTabla.cmv-ajustada th.fzc{max-width:none;}
+#cmvTabla th .col-resizer{position:absolute;top:0;right:0;width:8px;height:100%;cursor:col-resize;z-index:8;}
+#cmvTabla th .col-resizer:hover,#cmvTabla th .col-resizer.active{background:rgba(95,122,78,.25);}
 .invchk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);cursor:pointer;height:32px;}
 .cmin.txt{width:74px;text-align:center;}
 .cmvctrl{margin:10px 0;padding:12px 14px;background:#fff;border:1px solid #e6ddcb;border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
@@ -393,6 +396,9 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="bar">
       <div class="lock"><span id="cmvLockState">Edición bloqueada</span><button class="lockbtn" id="cmvLockBtn">Habilitar edición</button></div>
       <button class="btn" id="cmvCsv">Descargar Excel</button>
+      <button class="btn" onclick="autoFitTable('cmvTabla')">Ajustar columnas</button>
+      <button class="btn" onclick="tpRestaurar('cmvTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button>
+      <button class="btn" id="cmvTablaQF" style="display:none" onclick="tpFiltroLimpiar('cmvTabla')">Quitar filtro</button>
       <button class="btn" id="cmvPdf">Imprimir / PDF</button>
     </div>
     <div id="cmvControl" class="cmvctrl"></div>
@@ -674,7 +680,7 @@ function fila(nombre,chip,chipTxt,serie,meses,total,cls){
   return `<tr class="${cls||""}"><td>${label}</td>${tds}<td class="${total>=0?"pos":"neg"}"><b>${fmt(total)}</b></td></tr>`;
 }
 function renderTabla(pg,meses,b){
-  const head=`<thead><tr><th>${tpTh("tabla","Concepto",` <span style="font-weight:400;opacity:.65">(en ${monedaDe("cur").nombre})</span>`)}</th>${meses.map(m=>`<th>${mesLabel(m)}</th>`).join("")}<th>Total período</th></tr></thead>`;
+  const head=`<thead><tr><th>${tpTh("tabla","Concepto")} <span style="font-weight:400;opacity:.65">(en ${monedaDe("cur").nombre})</span></th>${meses.map(m=>`<th>${mesLabel(m)}</th>`).join("")}<th>Total período</th></tr></thead>`;
   let rows="";
   const secRow=tt=>rows+=`<tr class="section"><td colspan="${meses.length+2}"><span class="seclbl">${tt}</span></td></tr>`;
   const bloque=(sec,chip)=>pg.filter(x=>x.sec===sec).sort((a,b)=>ordenEnBloque(a.grupo)-ordenEnBloque(b.grupo)).forEach(x=>rows+=fila(x.grupo,chip,x.letra,x.serie,meses,x.tot));
@@ -2217,8 +2223,15 @@ function ptoTh(label,col,rows){
 // null = la tabla esta oculta (display:none en algun ancestro, ej. otra sub-pestaña o pestaña):
 // getBoundingClientRect().width daria 0 para todo y calcularia mal, asi que en ese caso no se toca
 // nada -- se vuelve a llamar cuando la tabla se hace visible (showPtoSub).
+function ajustarStickyCmv(){
+  const t=document.getElementById("cmvTabla"); if(!t||t.offsetParent===null) return;
+  const th=t.querySelector("thead th.fzc"); if(!th) return;
+  let el=document.getElementById("cmvTablaStickyCSS"); if(!el){ el=document.createElement("style"); el.id="cmvTablaStickyCSS"; document.head.appendChild(el); }
+  el.textContent=`#cmvTabla td.fzc2,#cmvTabla th.fzc2{left:${th.getBoundingClientRect().width}px!important;}`; // I/G queda pegada a Proyecto aunque se le cambie el ancho
+}
 function actualizarStickyPto(tableId){
   tableId=tableId||"pTabla";
+  if(tableId==="cmvTabla"){ ajustarStickyCmv(); return; } // sus columnas fijas se llaman fzc/fzc2
   const table=document.getElementById(tableId); if(!table||table.offsetParent===null) return;
   const ths=[...table.querySelectorAll("thead th")];
   let acc=0,css="";
@@ -2401,6 +2414,7 @@ function autoFitTable(tableId){
   try{ localStorage.removeItem(colResizeSig(table)); }catch(e){}
   table.style.tableLayout='auto';
   if(tableId==="phTabla") table.style.width='auto';
+  if(tableId==="cmvTabla") table.classList.add("cmv-ajustada"); // sin tope de 170px en Proyecto: toma el ancho del nombre mas largo
   table.querySelectorAll('thead th').forEach(th=>{ th.style.width=''; th.style.maxWidth='none'; });
   requestAnimationFrame(()=>{
     actualizarStickyPto(tableId); actualizarStickyPtoDerecha(tableId);
@@ -2491,6 +2505,7 @@ document.addEventListener('mousemove', e=>{
   if(COLRESIZE_DRAG.table.id==="pTabla"){ actualizarStickyPto(); actualizarStickyPtoDerecha(); }
   else if(COLRESIZE_DRAG.table.id==="paTabla"){ sincronizarAnchoPtoConcepto(); }
   else if(COLRESIZE_DRAG.table.id==="phTabla"){ ajustarAnchoTablaHist(); }
+  else if(COLRESIZE_DRAG.table.id==="cmvTabla"){ ajustarStickyCmv(); }
 });
 document.addEventListener('mouseup', ()=>{
   if(!COLRESIZE_DRAG) return;
@@ -2834,7 +2849,9 @@ function renderCMV(){
   const totCells=tM.map(v=>`<td>${fmt(v)}</td>`).join("");
   const A_GR=["A) VENTA","A) CMV VENTA"];let eerrA=0;DATA.grupos.forEach(g=>{if(A_GR.indexOf(g.grupo)>=0){meses.forEach(m=>{const s=g.serie[m];if(s)eerrA+=(cur===3?s[3]:s[cur]);});}});eerrA=SIGN*eerrA;const cmvTot=tM.reduce((s,v)=>s+v,0),difC=eerrA-cmvTot,ccFilt=(exclInv||filtra),ccOk=Math.abs(difC)<Math.max(1,Math.abs(eerrA)*0.001),difClass=ccFilt?"":(ccOk?"cc-ok":"cc-warn"),ccEl=document.getElementById("cmvControl");if(ccEl)ccEl.innerHTML=`<div class="cc-h">Control de cuadre \u00b7 ${cn}</div><div class="cc-grid"><div class="cc-cell"><span>A) VENTAS + A) CMV (EERR)</span><b>${fmt(eerrA)}</b></div><div class="cc-cell"><span>Suma proyectos (CMV)</span><b>${fmt(cmvTot)}</b></div><div class="cc-cell ${difClass}"><span>Diferencia</span><b>${fmt(difC)}</b></div></div>`+(ccFilt?`<div class="cc-note">La diferencia incluye proyectos excluidos por filtro de ejecuci\u00f3n o inversi\u00f3n.</div>`:(ccOk?`<div class="cc-note cc-okt">\u2713 Cuadra con la l\u00ednea A del EERR.</div>`:`<div class="cc-note cc-warnt">Revisar: el Aux3 de proyectos no cuadra con la l\u00ednea A del EERR.</div>`));
   const foot=`<tr><td class="fzc">TOTAL</td><td class="fzc2"></td><td class="cinvcol"></td>${totCells}<td>${fmt(tTot)}</td><td>${fmt(tPU)}</td><td></td><td>${fmt(tPP)}</td><td>${fmt(tSA)}</td><td>${fmt(tSC)}</td><td>${fmt(tSum)}</td><td>${fmt(tDif)}</td><td></td><td></td></tr>`;
-  document.getElementById("cmvTabla").innerHTML=`<thead><tr><th class="fzc">Proyecto <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th><th class="fzc2">I/G</th><th class="cinvcol" title="Inversi\u00f3n">I</th>${mh}<th>Total per\u00edodo<br><small style="font-weight:400;opacity:.65">en ${MONEDA_NOMBRE[cur]}</small></th><th>Pto USD</th><th>Pto TC</th><th>Pto $</th><th>Saldo ant.</th><th>S.ant ${cn}</th><th>Sumat acum.</th><th>Dif. Pto \u2212 Sumat</th><th>Inicio</th><th>Cierre</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot>`;
+  document.getElementById("cmvTabla").innerHTML=`<thead><tr><th class="fzc">${tpTh("cmvTabla","Proyecto")} <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th><th class="fzc2">I/G</th><th class="cinvcol" title="Inversi\u00f3n">I</th>${mh}<th>Total per\u00edodo<br><small style="font-weight:400;opacity:.65">en ${MONEDA_NOMBRE[cur]}</small></th><th>Pto USD</th><th>Pto TC</th><th>Pto $</th><th>Saldo ant.</th><th>S.ant ${cn}</th><th>Sumat acum.</th><th>Dif. Pto \u2212 Sumat</th><th>Inicio</th><th>Cierre</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot>`;
+  // Estandar de tablas (CLAUDE.md): columnas redimensionables + filtro por proyecto. El TOTAL (pie) sigue siendo el de todos los proyectos.
+  try{ TP_FUENTE.cmvTabla={rerender:()=>tpFiltrarFilas("cmvTabla"),fijas:[]}; tpMejorar("cmvTabla"); }catch(e){ console.warn("cmv estandar:",e); }
   const histAnt=PROJ_DATA.meses.length&&PROJ_DATA.meses[0]<"2025-04";
   const saldoTxt=histAnt?"Saldo anterior = saldo previo al inicio del hist\u00f3rico cargado ("+mesLabel(PROJ_DATA.meses[0])+"), tomado del bot\u00f3n \u2018Cargar saldo anterior\u2019 para los proyectos que lo necesitan.":("Saldo anterior precargado del archivo al 31/03/2025 (oficial "+fmtTC(CONV.oficial)+" \u00b7 blue "+fmtTC(CONV.blue)+").");
   document.getElementById("cmvFoot").innerHTML="Importes en "+MONEDA_NOMBRE[cur]+". Ingresos en positivo y gastos en negativo (como el EERR). Pto = USD \u00d7 TC (manual). "+saldoTxt+" Sumat acum. = saldo anterior + total del per\u00edodo. Columna I = inversi\u00f3n: tild\u00e1 'Excluir del costo' para sacar esas filas (tambi\u00e9n del total). El filtro 'Proy. ejecutados' incluye todo proyecto que se cruce al menos un mes con el rango; los que no tienen fecha cargada siempre aparecen.";
@@ -4151,6 +4168,7 @@ function tpRestaurar(id){
   t.style.tableLayout=t.dataset.tl0||'';
   t.querySelectorAll('thead th').forEach(th=>{ th.style.width=th.dataset.w0||''; th.style.maxWidth=th.dataset.mw0||''; });
   if(id==="phTabla") ajustarAnchoTablaHist();
+  if(id==="cmvTabla") t.classList.remove("cmv-ajustada");
   if(id==="paTabla") ["paPtoTabla","paInfTabla"].forEach(x=>{ const o=document.getElementById(x); if(o){ try{ localStorage.removeItem(colResizeSig(o)); }catch(e){} } });
   requestAnimationFrame(()=>{
     actualizarStickyPto(id); actualizarStickyPtoDerecha(id);
