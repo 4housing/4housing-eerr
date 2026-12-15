@@ -77,6 +77,11 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:0;}
 select,.ctl input{border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;color:var(--ink);background:#fff;cursor:pointer;}
 .note{font-size:10.5px;color:var(--muted);align-self:center;max-width:320px;}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:6px 0 14px;}
+.sg-alerta{background:#fff4e5;border:1px solid #e0a040;border-left:4px solid #d98a00;border-radius:6px;padding:9px 12px;margin:6px 0 10px;font-size:12.5px;line-height:1.5;color:#5b3d00;}
+.sg-alerta.sg-suave{background:#f4f4f1;border-color:#d4d0c4;border-left-color:#b8b2a0;color:#6b6552;}
+.sg-alerta .sg-info{font-size:12px;opacity:.9}
+.sg-alerta details{margin-top:6px}.sg-alerta summary{cursor:pointer;font-weight:600}
+.sg-tabla{border-collapse:collapse;font-size:11.5px;margin-top:6px}.sg-tabla th,.sg-tabla td{padding:3px 8px;border-bottom:1px solid #e8dcc0;text-align:left;white-space:nowrap}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 14px;box-shadow:0 1px 2px rgba(40,56,32,.045);}
 .kpi .k-lbl{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em;}
 .kpi .k-val{font-size:21px;font-weight:700;margin-top:4px;letter-spacing:-.02em;}
@@ -112,9 +117,11 @@ td.over,.over{color:var(--cost);font-weight:700;}td.under,.under{color:var(--inc
 #invDetalleTabla input.inv-concepto{padding:1px 6px;font-size:12px;border:1px solid var(--line);border-radius:6px;min-width:190px;background:#fff;color:var(--ink);}
 .inv-mv{border:1px solid var(--line);background:#fff;border-radius:4px;font-size:9px;line-height:1;padding:2px 5px;cursor:pointer;margin-right:2px;color:var(--ink);}
 .inv-mv:disabled{opacity:.3;cursor:default;}
-#invReclasifTabla th,#invReclasifTabla td,#invMensualTabla th,#invMensualTabla td{padding:3px 8px;font-size:12px;line-height:1.25;}
-#invReclasifTabla tr.inv-tot td,#invMensualTabla tr.inv-tot td{font-weight:800;border-top:2px solid var(--line);background:#F6F1E4;}
-#invReclasifTabla .inv-grp{font-size:10px;color:#9a9484;margin-left:6px;font-weight:400;}
+#invConceptoTabla th,#invConceptoTabla td,#invConcilTabla th,#invConcilTabla td{padding:3px 8px;font-size:12px;line-height:1.25;}
+#invConceptoTabla tr.inv-tot td,#invConcilTabla tr.inv-tot td{font-weight:800;border-top:2px solid var(--line);background:#F6F1E4;}
+#invConcilTabla tr.inv-sub td{font-weight:700;border-top:1px solid var(--line);}
+#invConcilTabla tr.inv-sec td{font-size:10.5px;font-weight:700;color:#7a7360;background:#faf7ef;text-transform:uppercase;letter-spacing:.03em;}
+#invConceptoTabla tr.inv-sin td{color:#7a7360;font-style:italic;}
 @media(max-width:880px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.grid3{grid-template-columns:1fr}}
 
 /* Reglas genericas para cualquier tabla "table.grid" con columnas fijas (sticky) -- antes estaban
@@ -263,6 +270,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="aplicarUltimoAnio('from','to',DATA.meses,recompute)">Último año</button></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" id="tablaCsv">Descargar Excel</button></div>
   </div>
+  <div id="sinGrupoAlerta" class="sg-alerta" style="display:none"></div>
   <div class="kpis" id="kpis"></div>
   <div class="controls" style="margin:0 0 12px">
     <div class="ctl"><label for="chView">Gráfico</label><select id="chView">
@@ -494,17 +502,17 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="ctl"><label for="invHasta">Hasta</label><select id="invHasta"></select></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" onclick="invRangoTodo()">Todo el período</button></div>
   </div>
-  <h3>Resumen mensual de inversiones</h3>
-  <div class="table-wrap"><table id="invMensualTabla"></table></div>
-  <div class="foot" id="invMensualFoot"></div>
-  <h3 style="margin-top:24px">Reclasificado a Inversión (por proyecto / módulo)</h3>
-  <div class="table-wrap"><table id="invReclasifTabla"></table></div>
-  <div class="foot" id="invReclasifFoot"></div>
+  <h3>Inversiones por concepto</h3>
+  <div class="controls"><div class="ctl"><label>&nbsp;</label><button class="btn" onclick="invOrdenarPorMonto()">Ordenar por monto</button></div>
+    <div class="ctl"><label>&nbsp;</label><span class="mut" style="font-size:11.5px">También podés subir/bajar cada fila con ▲▼; el orden queda guardado.</span></div></div>
+  <div class="table-wrap"><table id="invConceptoTabla"></table></div>
+  <div class="foot" id="invConceptoFoot"></div>
+  <h3 style="margin-top:24px">Conciliación: cuánto fue directo y cuánto se reclasificó</h3>
+  <div class="table-wrap"><table id="invConcilTabla"></table></div>
+  <div class="foot" id="invConcilFoot"></div>
   <h3 style="margin-top:24px">Control de cuadre: Proyectos · CMV contra lo reclasificado</h3>
   <div class="table-wrap"><table id="invCuadreTabla"></table></div>
   <div class="foot" id="invCuadreFoot"></div>
-  <h3 style="margin-top:24px">Resumen por concepto</h3>
-  <div class="table-wrap"><table id="invResumenTabla"></table></div>
   <h3 style="margin-top:24px">Inversiones (M) INVERSIONES) — detalle renglón por renglón</h3>
   <div class="controls">
     <div class="ctl"><label for="invConceptoNuevo">Nuevo concepto</label><input type="text" id="invConceptoNuevo" style="min-width:220px"></div>
@@ -627,6 +635,7 @@ function recompute(){
   renderTabla(pg,meses,bloques);
   try{renderCharts(pg,meses,bloques);}catch(e){console.warn("charts:",e);
     document.getElementById("chMes").parentNode.innerHTML="<div style='color:var(--muted);font-size:12px;padding:20px'>Gráfico no disponible en este entorno.</div>";}
+  try{ renderSinGrupoAlerta(); }catch(e){ console.warn("sinGrupo:",e); }
   document.getElementById("foot").innerHTML="Fuente: <b>Datos</b> filtrado por <b>02 - EERR</b>. Ingresos en positivo, gastos en negativo. <b>P) PROVEEDORES</b> y <b>Q) AJUSTES CTAS</b> no entran al resultado.";
 }
 function fila(nombre,chip,chipTxt,serie,meses,total,cls){
@@ -3091,6 +3100,8 @@ async function guardarTodoEnSupabase(){
     guardarClave('INVERSION_CONCEPTO_ASIGNACION',INVERSION_CONCEPTO_ASIGNACION),
     guardarClave('INVERSION_DETALLE',INVERSION_DETALLE),
     guardarClave('INVERSION_ORDEN',INVERSION_ORDEN),
+    guardarClave('EERR_SIN_GRUPO',EERR_SIN_GRUPO),
+    guardarClave('INVERSION_PROY_CONCEPTO',INVERSION_PROY_CONCEPTO),
   ]);
   return res.filter(r=>r&&!r.ok);
 }
@@ -3116,12 +3127,12 @@ function quitarCuentasPtoEliminadas(){
 }
 async function cargarTodoDesdeSupabase(){
   if(!sbClient) return false;
-  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo]=await Promise.all([
+  const [d,cp,pd,ov,pov,pc,poc,ppf,pman,cav,hl,tco,apd,apo,appto,apd2,apoAux0N,apet,ainv,invc,invca,invd,invo,esg,ipc]=await Promise.all([
     cargarClave('DATA'),cargarClave('CONFIG_PTO'),cargarClave('PROJ_DATA'),cargarClave('OVERRIDES'),cargarClave('PROJ_OV'),
     cargarClave('PROY_CTRL'),cargarClave('PROY_CTRL_OC'),cargarClave('PROY_CTRL_PF'),cargarClave('PROY_CTRL_MANUAL'),cargarClave('CMV_AVISOS'),
     cargarClave('HIST_LOCK'),cargarClave('TC_COMPROBANTE_OVERRIDE'),cargarClave('APERTURA_DETALLE'),cargarClave('APERTURA_ORDEN'),cargarClave('APERTURA_PTO'),
     cargarClave('APERTURA_AUX2_DETALLE'),cargarClave('APERTURA_ORDEN_AUX0N'),cargarClave('APERTURA_ESTRUCTURA_TOTAL'),
-    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN')
+    cargarClave('AJUSTE_INVERSION'),cargarClave('INVERSION_CONCEPTOS'),cargarClave('INVERSION_CONCEPTO_ASIGNACION'),cargarClave('INVERSION_DETALLE'),cargarClave('INVERSION_ORDEN'),cargarClave('EERR_SIN_GRUPO'),cargarClave('INVERSION_PROY_CONCEPTO')
   ]);
   let hubo=false;
   if(d&&d.grupos){ DATA.grupos=d.grupos; DATA.meses=completarMeses(d.meses||DATA.meses); unificarGrupoInversiones(); hubo=true; }
@@ -3156,6 +3167,8 @@ async function cargarTodoDesdeSupabase(){
   if(invca){ Object.assign(INVERSION_CONCEPTO_ASIGNACION,invca); hubo=true; }
   if(invd&&invd.length){ INVERSION_DETALLE=invd; hubo=true; }
   if(Array.isArray(invo)){ INVERSION_ORDEN=invo; hubo=true; }
+  if(esg&&esg.porGrupo){ EERR_SIN_GRUPO=esg; hubo=true; }
+  if(ipc&&typeof ipc==='object'&&!Array.isArray(ipc)){ INVERSION_PROY_CONCEPTO=ipc; hubo=true; }
   return hubo; // false = todavia no hay nada guardado, se queda con el historico de muestra embebido
 }
 
@@ -3424,13 +3437,26 @@ function parseFechaCell(f){
 function parseRawLedgerEERR(rows){
   const S=s=>(s==null?"":(""+s).trim());
   const N=x=>{const v=typeof x==="number"?x:parseFloat(x);return isNaN(v)?0:v;};
-  const eagg={}, sinCotiz=[], gruposIgnorados={};
+  const eagg={}, sinCotiz=[], gruposIgnorados={}, ignorados=[];
   for(let i=1;i<rows.length;i++){
     const r=rows[i]; if(!r||r.length<10) continue;
     const origen=S(r[0]), tipoAux=S(r[1]), desc=S(r[3]);
     if(tipoAux!=="02 - EERR") continue;
     const movim=GRUPO_MOVIM[desc];
-    if(!movim){ gruposIgnorados[desc]=(gruposIgnorados[desc]||0)+1; continue; }
+    if(!movim){
+      gruposIgnorados[desc]=(gruposIgnorados[desc]||0)+1;
+      // Ademas de contarlas, se guarda el IMPORTE: una fila ignorada no entra al Resultado neto (ver resumirSinGrupo / alerta).
+      const fi=parseFechaCell(r[5]);
+      if(fi){
+        const ym=fi.getUTCFullYear()+"-"+String(fi.getUTCMonth()+1).padStart(2,"0");
+        const ds=ym+"-"+String(fi.getUTCDate()).padStart(2,"0");
+        const a=N(r[12]), ext=N(r[15]), cz=N(r[17]), cp=S(r[7]);
+        const to=tcOficFor(ds,origen,a,ext,cp), tb=tcBillFor(ds,origen,cz,cp), af=axiFactorFor(ym);
+        ignorados.push({grupo:desc,ym,fecha:ds,tipo:S(r[6]),nro:cp,cuenta:S(r[8]),descCuenta:S(r[9]),leyenda:S(r[4]),
+          v:[a,to?a/to:0,tb?a/tb:0,af!=null?a*af:0].map(x=>Math.round(x*1e4)/1e4)});
+      }
+      continue;
+    }
     const fecha=parseFechaCell(r[5]); if(!fecha) continue;
     const y=fecha.getUTCFullYear()+"-"+String(fecha.getUTCMonth()+1).padStart(2,"0");
     const dstr=fecha.getUTCFullYear()+"-"+String(fecha.getUTCMonth()+1).padStart(2,"0")+"-"+String(fecha.getUTCDate()).padStart(2,"0");
@@ -3447,7 +3473,52 @@ function parseRawLedgerEERR(rows){
   }
   const mesesSet=new Set(); Object.values(eagg).forEach(o=>Object.keys(o).forEach(y=>mesesSet.add(y)));
   const grupos=Object.keys(eagg).sort().map(k=>{const[g,m]=k.split("\u241F");const serie={};for(const y of Object.keys(eagg[k]).sort())serie[y]=eagg[k][y].map(v=>Math.round(v*1e4)/1e4);return{grupo:g,movim:m,serie};});
-  return{meses:[...mesesSet].sort(),grupos,sinCotiz,gruposIgnorados};
+  return{meses:[...mesesSet].sort(),grupos,sinCotiz,gruposIgnorados,ignorados};
+}
+/* Alerta de importes "sin grupo" (a pedido de Micaela, 2026-12): una fila del crudo cuyo grupo 02-EERR no esta en
+   GRUPO_MOVIM (ej. "Sin asignar": una cuenta que Tango no asigno a ningun grupo) se ignora y NO entra al Resultado neto.
+   Antes solo se avisaba la CANTIDAD de filas en el mensaje de carga; asi se perdio un asiento de $9,5 M sin que se note.
+   Se guarda el resumen de la ultima carga (solo meses no bloqueados, que son los que afectan a DATA) en la clave
+   EERR_SIN_GRUPO de eerr_estado (clave/valor, sin SQL nuevo) y se muestra sobre los KPI. NO asigna nada a ningun grupo. */
+let EERR_SIN_GRUPO={porGrupo:{},filas:[],truncado:false};
+function resumirSinGrupo(ignorados){
+  const porGrupo={}, filas=[];
+  (ignorados||[]).forEach(x=>{
+    if(mesBloqueado(x.ym)) return;
+    const g=porGrupo[x.grupo]||(porGrupo[x.grupo]={n:0,v:[0,0,0,0]});
+    g.n++; for(let k=0;k<4;k++) g.v[k]+=(+x.v[k]||0);
+    filas.push(x);
+  });
+  Object.values(porGrupo).forEach(g=>{ g.v=g.v.map(x=>Math.round(x*100)/100); });
+  filas.sort((a,b)=>Math.abs(b.v[0])-Math.abs(a.v[0]));
+  return {porGrupo,filas:filas.slice(0,100),truncado:filas.length>100};
+}
+function renderSinGrupoAlerta(){
+  const el=document.getElementById("sinGrupoAlerta"); if(!el) return;
+  const sg=EERR_SIN_GRUPO||{}, pg=sg.porGrupo||{}, grupos=Object.keys(pg);
+  if(!grupos.length){ el.style.display="none"; el.innerHTML=""; return; }
+  const {cur,simb,nombre}=monedaDe("cur");
+  const conNeto=grupos.filter(g=>Math.abs(pg[g].v[0])>=1);
+  const solo0=grupos.filter(g=>Math.abs(pg[g].v[0])<1);
+  const m=v=>(v<0?"-":"")+simb+" "+fmt(Math.abs(v));
+  let h="";
+  if(conNeto.length){
+    const tot=conNeto.reduce((s,g)=>s+pg[g].v[cur],0);
+    h+=`<b>\u26A0 Hay importes SIN GRUPO del EERR que el Resultado neto no incluye.</b> `+
+      conNeto.map(g=>`"${esc(g)}": ${m(pg[g].v[cur])} (${pg[g].n} fila${pg[g].n>1?"s":""})`).join(" · ")+
+      `. Si se asignaran a un grupo, el Resultado neto cambiaría en ${m(-tot)} (en ${nombre}, gasto = negativo).`+
+      ` Asignalos a un grupo del EERR en Tango y volvé a cargar el crudo.`;
+  }
+  if(solo0.length){
+    h+=(h?"<br>":"")+`<span class="sg-info">${solo0.map(g=>`"${esc(g)}" (${pg[g].n} filas)`).join(", ")}: grupo no reconocido, pero los importes se compensan entre sí (neto 0 en pesos), sin efecto en el neto.</span>`;
+  }
+  const filas=(sg.filas||[]);
+  if(filas.length){
+    h+=`<details><summary>Ver filas (${filas.length}${sg.truncado?", las 100 de mayor importe":""})</summary><div class="table-wrap"><table class="sg-tabla"><thead><tr><th>Fecha</th><th>Comprobante</th><th>Cuenta</th><th>Leyenda</th><th>Grupo recibido</th><th>Importe (${esc(nombre)})</th></tr></thead><tbody>`+
+      filas.map(x=>`<tr><td>${esc(x.fecha)}</td><td>${esc((x.tipo+" "+x.nro).trim())}</td><td>${esc(x.cuenta)} ${esc(x.descCuenta)}</td><td>${esc(x.leyenda)}</td><td>${esc(x.grupo)}</td><td style="text-align:right">${m(x.v[cur])}</td></tr>`).join("")+
+      `</tbody></table></div></details>`;
+  }
+  el.className="sg-alerta"+(conNeto.length?"":" sg-suave"); el.innerHTML=h; el.style.display="";
 }
 function mergeEERRIntoData(res){
   // Cada carga de crudo representa la verdad completa para los meses NO bloqueados: si un mes
@@ -3519,7 +3590,7 @@ function calcularAjusteInversionReclasif(rows){
      queda visible en el Control de cuadre de la solapa Inversiones. */
   const noResueltas=new Set();
   const lineaA=filasCMVLineaA(rows,S,N,noResueltas);
-  const movimientos={}, detalle={};
+  const movimientos={}, detalle={}, porTipo={}; // porTipo: de que se compone lo reclasificado (MO 4H / consumibles / otros), solo para el control
   for(let i=1;i<rows.length;i++){
     const r=rows[i]; if(!r||r.length<13) continue;
     const tipoAux=S(r[1]);
@@ -3555,6 +3626,10 @@ function calcularAjusteInversionReclasif(rows){
     if(!movimientos[grupo]) movimientos[grupo]={};
     if(!movimientos[grupo][ym]) movimientos[grupo][ym]=[0,0,0,0];
     const m=movimientos[grupo][ym]; m[0]+=ars; m[1]+=usdOfic; m[2]+=usdBill; m[3]+=axi;
+    const ley=S(r[4]).toUpperCase(), tipo=ley.startsWith("MO 4H")?"MO":(ley.includes("CONSUMIBLE")?"CONS":(ley.startsWith("GASTOS PRODUCCION")?"PROD":"OTROS"));
+    if(!porTipo[tipo]) porTipo[tipo]={};
+    if(!porTipo[tipo][ym]) porTipo[tipo][ym]=[0,0,0,0];
+    const pt=porTipo[tipo][ym]; pt[0]+=ars; pt[1]+=usdOfic; pt[2]+=usdBill; pt[3]+=axi;
     if(!detalle[codigo]) detalle[codigo]={origen:grupo,nombre:"",porMes:{},total:[0,0,0,0]};
     // nombre completo del proyecto/modulo: "Desc. auxiliar" (col. 3) de las filas aux 03/04, ej. "PL0030 VDP"
     if(!detalle[codigo].nombre&&S(r[3])) detalle[codigo].nombre=S(r[3]);
@@ -3562,7 +3637,7 @@ function calcularAjusteInversionReclasif(rows){
     const d=detalle[codigo].porMes[ym]; d[0]+=ars; d[1]+=usdOfic; d[2]+=usdBill; d[3]+=axi;
     const t=detalle[codigo].total; t[0]+=ars; t[1]+=usdOfic; t[2]+=usdBill; t[3]+=axi;
   }
-  return {movimientos, detalle};
+  return {movimientos, detalle, porTipo};
 }
 /* M) INVERSIONES es un solo grupo (GRUPO_MOVIM: GASTOS). Antes, al reclasificar una VENTA (movim INGRESOS) se creaba un
    segundo "M) INVERSIONES" con movim INGRESOS, y el EERR mostraba dos filas con el mismo nombre. Esta funcion junta
@@ -3621,7 +3696,9 @@ function mergeAjusteInversion(nuevo){
     Object.keys(pmNuevo||{}).forEach(m=>{ if(!mesBloqueado(m)) r[m]=pmNuevo[m]; });
     return r;
   };
-  const out={movimientos:{},detalle:{}};
+  const out={movimientos:{},detalle:{},porTipo:{}};
+  { const vT=viejo.porTipo||{}, nT=nuevo.porTipo||{};
+    new Set([...Object.keys(vT),...Object.keys(nT)]).forEach(t=>{ const r=mezclar(vT[t],nT[t]); if(Object.keys(r).length) out.porTipo[t]=r; }); }
   new Set([...Object.keys(vMov),...Object.keys(nMov)]).forEach(g=>{
     const r=mezclar(vMov[g],nMov[g]); if(Object.keys(r).length) out.movimientos[g]=r;
   });
@@ -3644,6 +3721,27 @@ function mergeAjusteInversion(nuevo){
    el c\u00F3digo con datos de una sola vez -- ver onImportarDetalleInversiones). De ah\u00ED en m\u00E1s, todo
    lo nuevo se asigna a mano, en esta misma solapa. */
 let INVERSION_CONCEPTOS=["AH735JV","AUTOELEVADOR","CNC","DESARROLLO PRODUCTOS","DESINVERSION BASICOS","DESINVERSION GRUA","DESINVERSION REEFERS","GRUA","HERRAMIENTAS","LEASING","LUDWIG","NOTEBOOKS","OFICINA CABA","PERCHA","PROD EQUIDAD","REEFERS","STARLINK","TALLER","TERRENO LA HUELLA","TERRENO URUGUAY"];
+/* Cada proyecto/modulo reclasificado a Inversion es un CONCEPTO de inversion (a pedido de Micaela, 2026-12): asi lo
+   reclasificado y lo que se cargo directo a M) INVERSIONES para el mismo proyecto salen en UNA sola linea. Se reusa el
+   concepto que ya exista para ese codigo (ej. "IF4346 RE BUILDING TRAILERS"); si no hay, se crea "CODIGO NOMBRE".
+   El vinculo se guarda en INVERSION_PROY_CONCEPTO (codigo -> concepto, clave de eerr_estado, sin SQL). */
+let INVERSION_PROY_CONCEPTO={};
+function asegurarConceptosProyectosReclasif(){
+  const det=(AJUSTE_INVERSION&&AJUSTE_INVERSION.detalle)||{}; let cC=false, cM=false;
+  Object.keys(det).forEach(cod=>{
+    if(INVERSION_PROY_CONCEPTO[cod]) return;
+    const up=cod.toUpperCase();
+    let c=INVERSION_CONCEPTOS.find(x=>{ const u=x.toUpperCase(); return u===up||u.startsWith(up+" "); });
+    if(!c){
+      const nom=invNombreProyecto(cod,det[cod]);
+      c=INVERSION_CONCEPTOS.find(x=>x.toUpperCase()===nom.toUpperCase());
+      if(!c){ c=nom; INVERSION_CONCEPTOS.push(c); cC=true; }
+    }
+    INVERSION_PROY_CONCEPTO[cod]=c; cM=true;
+  });
+  if(cC){ INVERSION_CONCEPTOS.sort(); guardarClave('INVERSION_CONCEPTOS',INVERSION_CONCEPTOS); }
+  if(cM) guardarClave('INVERSION_PROY_CONCEPTO',INVERSION_PROY_CONCEPTO);
+}
 let INVERSION_CONCEPTO_ASIGNACION={}; // clave transaccion (tipoComp\u241Fnro\u241Fcuenta\u241Ffecha) -> concepto, manual, no se pisa con cada carga
 let INVERSION_DETALLE=[]; // detalle transaccional de M) INVERSIONES del ultimo crudo cargado (se reemplaza entero con cada carga, igual criterio que el resto de la app)
 function claveInversion(tipoComp,nroComp,cuenta,dstr){ return tipoComp+"\u241F"+nroComp+"\u241F"+cuenta+"\u241F"+dstr; }
@@ -3848,14 +3946,20 @@ function conceptosOrdenados(lista){
   const base=lista.filter(c=>c!==INV_SIN_ASIGNAR).sort((a,b)=>{ const pa=pos(a),pb=pos(b); return pa===pb?(a<b?-1:a>b?1:0):pa-pb; });
   return lista.includes(INV_SIN_ASIGNAR)?base.concat([INV_SIN_ASIGNAR]):base;
 }
+function invConceptosPresentes(){
+  const set=new Set();
+  INVERSION_DETALLE.forEach(d=>{ const c=conceptoDe(d.clave); if(c) set.add(c); });
+  Object.keys((AJUSTE_INVERSION&&AJUSTE_INVERSION.detalle)||{}).forEach(cod=>{ const c=INVERSION_PROY_CONCEPTO[cod]; if(c) set.add(c); });
+  return [...set];
+}
 function moverConceptoInversion(c,dir){
-  const presentes=conceptosOrdenados([...new Set(INVERSION_DETALLE.map(d=>conceptoDe(d.clave)).filter(Boolean))]);
+  const presentes=conceptosOrdenados(invConceptosPresentes());
   const i=presentes.indexOf(c), j=i+dir;
   if(i<0||j<0||j>=presentes.length) return;
   [presentes[i],presentes[j]]=[presentes[j],presentes[i]];
   INVERSION_ORDEN=presentes.concat(INVERSION_ORDEN.filter(x=>!presentes.includes(x)));
   guardarClave('INVERSION_ORDEN',INVERSION_ORDEN);
-  renderInversionResumenTabla();
+  renderInversionConceptoTabla();
 }
 window.moverConceptoInversion=moverConceptoInversion;
 /* Buscador de concepto (input + datalist, como el autocompletar de Excel): al entrar al campo se vacia para que la
@@ -3897,44 +4001,107 @@ function invTotalesMes(meses,ci){
   const rec={}; Object.values(AJUSTE_INVERSION.detalle||{}).forEach(d=>meses.forEach(m=>{ if(d.porMes[m]) rec[m]=(rec[m]||0)+(d.porMes[m][ci]||0); }));
   return {tot,rec};
 }
-function renderInversionMensualTabla(){
-  const tabla=document.getElementById("invMensualTabla"); if(!tabla) return;
-  const meses=invMesesVisibles(), ci=invCurIdx(), cl=INV_CUR_LBL[ci];
-  const {tot,rec}=invTotalesMes(meses,ci);
-  tabla.className="grid";
-  if(!meses.length){ tabla.innerHTML=`<tbody><tr><td class="mut" style="padding:16px">Sin inversiones en el período cargado.</td></tr></tbody>`; document.getElementById("invMensualFoot").innerHTML=""; return; }
-  const celdas=f=>meses.map(m=>{ const v=f(m); return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"–"}</td>`; }).join("");
-  const sum=f=>meses.reduce((a,m)=>a+f(m),0);
-  const reg=m=>(tot[m]||0)-(rec[m]||0), rc=m=>rec[m]||0, tt=m=>tot[m]||0;
-  const fila=(lbl,f,cls)=>`<tr${cls?` class="${cls}"`:""}><td class="fz fz1">${lbl}</td>${celdas(f)}<td class="fzr${signoCls(sum(f))}" style="text-align:right"><b>${invFmt(sum(f),ci)}</b></td></tr>`;
-  tabla.innerHTML=`<thead><tr><th class="fz fz1">Concepto</th>${meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("")}<th class="fzr">Total ${cl}</th></tr></thead><tbody>`
-    +fila("Inversiones registradas (M) INVERSIONES)",reg)+fila("Reclasificado a Inversión",rc)+fila("Total invertido",tt,"inv-tot")+`</tbody>`;
-  document.getElementById("invMensualFoot").innerHTML="Total invertido = fila <b>M) INVERSIONES</b> del EERR en "+cl+" (ya incluye lo reclasificado). «Registradas» es esa fila menos lo reclasificado.";
-}
-function renderInversionReclasifTabla(){
-  const meses=invMesesVisibles();
-  const codigos=invOrdenReclasif(Object.keys(AJUSTE_INVERSION.detalle||{}));
-  const ci=invCurIdx(), cl=INV_CUR_LBL[ci];
-  const monthHdr=meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("");
-  let rows="", totGeneral=0; const totMes={};
-  codigos.forEach(cod=>{
-    const d=AJUSTE_INVERSION.detalle[cod];
-    const cells=meses.map(m=>{ const v=d.porMes[m]?(d.porMes[m][ci]||0):0; totMes[m]=(totMes[m]||0)+v; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"–"}</td>`; }).join("");
-    const grp=INV_GRP_CORTO[d.origen]||d.origen;
-    const totCod=meses.reduce((a,m)=>a+(d.porMes[m]?(d.porMes[m][ci]||0):0),0); // total del rango elegido
-    rows+=`<tr><td class="fz fz1"><b>${esc(invNombreProyecto(cod,d))}</b><span class="inv-grp" title="${esc(d.origen)}">${esc(grp)}</span></td>${cells}<td class="fzr${signoCls(totCod)}" style="text-align:right"><b>${invFmt(totCod,ci)}</b></td></tr>`;
-    totGeneral+=totCod;
+/* Inversiones por concepto (a pedido de Micaela, 2026-12): UNA sola tabla con todo lo invertido. Cada fila es un concepto;
+   lo reclasificado a Inversion (desde CMV / Ventas / Costo Alquiler Modulo) y lo cargado directo a M) INVERSIONES para el
+   mismo proyecto se suman en la misma linea, por el total (sin abrir mano de obra / consumibles / facturas: eso va
+   en la conciliacion de abajo). Las filas se ordenan a mano (flechas) o por monto. La fila "sin detalle" es lo directo
+   de meses que no tienen renglones cargados (hoy: los bloqueados), para que el total SIEMPRE sea el M) INVERSIONES del EERR. */
+function invDatosConcepto(meses,ci){
+  const dir={}, rec={}, sinAsig={}, detTot={};
+  const suma=(o,k,m,v)=>{ if(!o[k]) o[k]={}; o[k][m]=(o[k][m]||0)+v; };
+  INVERSION_DETALLE.forEach(d=>{
+    if(!meses.includes(d.mes)) return;
+    const v=d[INV_CUR_KEY[ci]]||0, c=conceptoDe(d.clave);
+    detTot[d.mes]=(detTot[d.mes]||0)+v;
+    if(c) suma(dir,c,d.mes,v); else sinAsig[d.mes]=(sinAsig[d.mes]||0)+v;
   });
-  if(codigos.length){
-    const cellsT=meses.map(m=>{ const v=totMes[m]||0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"–"}</td>`; }).join("");
-    rows+=`<tr class="inv-tot"><td class="fz fz1">Total reclasificado</td>${cellsT}<td class="fzr${signoCls(totGeneral)}" style="text-align:right">${invFmt(totGeneral,ci)}</td></tr>`;
-  }
-  const tabla=document.getElementById("invReclasifTabla"); if(!tabla) return;
+  const det=(AJUSTE_INVERSION&&AJUSTE_INVERSION.detalle)||{};
+  Object.keys(det).forEach(cod=>{
+    const c=INVERSION_PROY_CONCEPTO[cod]; if(!c) return;
+    meses.forEach(m=>{ const v=det[cod].porMes[m]; if(v) suma(rec,c,m,v[ci]||0); });
+  });
+  const {tot,rec:recTot}=invTotalesMes(meses,ci);
+  const sinDet={}; meses.forEach(m=>{ sinDet[m]=(tot[m]||0)-(recTot[m]||0)-(detTot[m]||0); });
+  return {dir,rec,sinAsig,sinDet,tot};
+}
+function invOrdenarPorMonto(){
+  const ci=invCurIdx(), meses=invMesesVisibles(), D=invDatosConcepto(meses,ci);
+  const t=c=>Math.abs(meses.reduce((a,m)=>a+((D.dir[c]&&D.dir[c][m])||0)+((D.rec[c]&&D.rec[c][m])||0),0));
+  const presentes=invConceptosPresentes().sort((a,b)=>t(b)-t(a)||(a<b?-1:1));
+  INVERSION_ORDEN=presentes.concat(INVERSION_ORDEN.filter(x=>!presentes.includes(x)));
+  guardarClave('INVERSION_ORDEN',INVERSION_ORDEN);
+  renderInversionConceptoTabla();
+}
+window.invOrdenarPorMonto=invOrdenarPorMonto;
+function renderInversionConceptoTabla(){
+  const tabla=document.getElementById("invConceptoTabla"); if(!tabla) return;
+  const meses=invMesesVisibles(), ci=invCurIdx(), cl=INV_CUR_LBL[ci], foot=document.getElementById("invConceptoFoot");
+  if(!meses.length){ tabla.innerHTML=`<tbody><tr><td class="mut" style="padding:16px">Sin inversiones en el período cargado.</td></tr></tbody>`; if(foot) foot.innerHTML=""; return; }
+  const D=invDatosConcepto(meses,ci);
+  const val=(c,m)=>((D.dir[c]&&D.dir[c][m])||0)+((D.rec[c]&&D.rec[c][m])||0);
+  const conceptos=conceptosOrdenados(invConceptosPresentes().filter(c=>meses.some(m=>Math.abs(val(c,m))>=0.5)));
+  const movibles=conceptos.filter(c=>c!==INV_SIN_ASIGNAR);
+  const hdr=meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("");
+  const celdas=f=>meses.map(m=>{ const v=f(m); return `<td class="mescol${signoCls(v)}" style="text-align:right">${Math.abs(v)>=0.5?invFmt(v,ci):"–"}</td>`; }).join("");
+  const sum=f=>meses.reduce((a,m)=>a+f(m),0);
+  const fila=(lbl,f,cls,title)=>`<tr${cls?` class="${cls}"`:""}><td class="fz fz1"${title?` title="${esc(title)}"`:""}>${lbl}</td>${celdas(f)}<td class="fzr${signoCls(sum(f))}" style="text-align:right"><b>${invFmt(sum(f),ci)}</b></td></tr>`;
+  let rows="";
+  conceptos.forEach(c=>{
+    const k=movibles.indexOf(c), incluyeRec=Object.keys(D.rec[c]||{}).length>0;
+    const mv=`<button class="inv-mv" title="Subir" data-c="${esc(c)}" onclick="moverConceptoInversion(this.dataset.c,-1)"${k===0?" disabled":""}>▲</button><button class="inv-mv" title="Bajar" data-c="${esc(c)}" onclick="moverConceptoInversion(this.dataset.c,1)"${k===movibles.length-1?" disabled":""}>▼</button>`;
+    rows+=fila(mv+" "+esc(c),m=>val(c,m),"",incluyeRec?"Incluye lo reclasificado a Inversión de este proyecto/módulo":"");
+  });
+  if(meses.some(m=>Math.abs(D.sinAsig[m]||0)>=0.5)) rows+=fila(esc(INV_SIN_ASIGNAR)+" <span class=\"mut\">(cargado directo, sin concepto)</span>",m=>D.sinAsig[m]||0,"inv-sin");
+  const haySinDet=meses.some(m=>Math.abs(D.sinDet[m])>=0.5);
+  if(haySinDet) rows+=fila("Directo sin detalle por concepto <span class=\"mut\">(meses sin renglones cargados)</span>",m=>D.sinDet[m],"inv-sin","Importe de M) INVERSIONES del EERR en meses que no tienen renglones cargados (hoy, los bloqueados): no se puede abrir por concepto");
+  rows+=fila("Total invertido",m=>D.tot[m]||0,"inv-tot");
   tabla.className="grid";
-  tabla.innerHTML=codigos.length
-    ? `<thead><tr><th class="fz fz1">Proyecto / módulo</th>${monthHdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`
-    : `<tbody><tr><td class="mut" style="padding:16px">Sin reclasificaciones en el período cargado.</td></tr></tbody>`;
-  document.getElementById("invReclasifFoot").innerHTML=codigos.length?"Total reclasificado a Inversión: <b>"+invFmt(totGeneral,ci)+"</b> ("+cl+"; se restó de Ventas/CMV/Costo Alquiler Módulo, según corresponda). El texto gris indica de qué línea del EERR salió.":"";
+  tabla.innerHTML=`<thead><tr><th class="fz fz1">Concepto</th>${hdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`;
+  const malos=meses.filter(m=>!mesBloqueado(m)&&Math.abs(D.sinDet[m])>=1);
+  const negativos=meses.filter(m=>D.sinDet[m]<=-1);
+  if(foot) foot.innerHTML="Total invertido = fila <b>M) INVERSIONES</b> del EERR en "+cl+" (incluye lo reclasificado). Cada proyecto reclasificado es un concepto: su línea suma lo reclasificado más lo cargado directo que le asignes en el detalle de abajo."
+    +(malos.length?` <span class="over">⚠ En meses no bloqueados hay importe de M) INVERSIONES sin renglón de detalle (${malos.map(mesLabel).join(", ")}): no debería pasar; volvé a cargar el crudo.</span>`:"")
+    +(negativos.length?` <span class="over">⚠ Lo reclasificado supera al M) INVERSIONES del EERR en ${negativos.map(mesLabel).join(", ")} (un mes bloqueado reclasificado sin reflejarse en el EERR): revisar.</span>`:"");
+}
+/* Conciliacion (control, abajo): de donde sale el total invertido. "Directo" = lo que Tango ya mando a M) INVERSIONES;
+   "Reclasificado" = lo que esta app saco de CMV / Ventas / Costo Alquiler Modulo. El desglose por tipo (MO 4H, consumibles,
+   facturas y otros) es solo para controlar de donde salen esas reclasificaciones; los meses bloqueados cargados antes de
+   que existiera el desglose quedan en "sin desglose". */
+const INV_ORIGEN_LBL={"A) CMV VENTA":"Costo de mercadería vendida (CMV)","A) VENTA":"Ventas","B) COSTO ALQUILER MODULO":"Costo alquiler módulo"};
+function renderInversionConcilTabla(){
+  const tabla=document.getElementById("invConcilTabla"); if(!tabla) return;
+  const foot=document.getElementById("invConcilFoot");
+  const meses=invMesesVisibles(), ci=invCurIdx(), cl=INV_CUR_LBL[ci];
+  if(!meses.length){ tabla.innerHTML=`<tbody><tr><td class="mut" style="padding:16px">Sin inversiones en el período cargado.</td></tr></tbody>`; if(foot) foot.innerHTML=""; return; }
+  const {tot,rec:recDet}=invTotalesMes(meses,ci);
+  const mov=(AJUSTE_INVERSION&&AJUSTE_INVERSION.movimientos)||{}, pt=(AJUSTE_INVERSION&&AJUSTE_INVERSION.porTipo)||{};
+  const g=(grp,m)=>((mov[grp]&&mov[grp][m])||[])[ci]||0;
+  const grupos=Object.keys(mov).sort((a,b)=>(INV_ORIGEN_LBL[a]?0:1)-(INV_ORIGEN_LBL[b]?0:1)||(a<b?-1:1));
+  const recTot=m=>grupos.reduce((a,grp)=>a+g(grp,m),0);
+  const tp=(t,m)=>((pt[t]&&pt[t][m])||[])[ci]||0;
+  const hdr=meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("");
+  const celdas=f=>meses.map(m=>{ const v=f(m); return `<td class="mescol${signoCls(v)}" style="text-align:right">${Math.abs(v)>=0.5?invFmt(v,ci):"–"}</td>`; }).join("");
+  const sum=f=>meses.reduce((a,m)=>a+f(m),0);
+  const fila=(lbl,f,cls)=>`<tr${cls?` class="${cls}"`:""}><td class="fz fz1">${lbl}</td>${celdas(f)}<td class="fzr${signoCls(sum(f))}" style="text-align:right"><b>${invFmt(sum(f),ci)}</b></td></tr>`;
+  const seccion=t=>`<tr class="inv-sec"><td class="fz fz1" colspan="${meses.length+2}">${t}</td></tr>`;
+  let rows=fila("Enviado directo a Inversión (Tango)",m=>(tot[m]||0)-recTot(m));
+  rows+=seccion("Reclasificado a Inversión (se restó de…)");
+  grupos.forEach(grp=>{ rows+=fila("&nbsp;&nbsp;desde "+esc(INV_ORIGEN_LBL[grp]||grp),m=>g(grp,m)); });
+  rows+=fila("Total reclasificado",recTot,"inv-sub");
+  rows+=fila("Total invertido (= M) INVERSIONES del EERR)",m=>tot[m]||0,"inv-tot");
+  rows+=seccion("Control: de qué se compone lo reclasificado");
+  rows+=fila("&nbsp;&nbsp;Mano de obra propia (MO 4H, sale de Sueldos)",m=>tp("MO",m));
+  rows+=fila("&nbsp;&nbsp;Consumibles",m=>tp("CONS",m));
+  rows+=fila("&nbsp;&nbsp;Gastos de producción (asientos «GASTOS PRODUCCION…»)",m=>tp("PROD",m));
+  rows+=fila("&nbsp;&nbsp;Facturas de proveedores y otros",m=>tp("OTROS",m));
+  const sinDesg=m=>recTot(m)-tp("MO",m)-tp("CONS",m)-tp("PROD",m)-tp("OTROS",m);
+  const haySinDesg=meses.some(m=>Math.abs(sinDesg(m))>=0.5);
+  if(haySinDesg) rows+=fila("&nbsp;&nbsp;Sin desglose <span class=\"mut\">(meses bloqueados cargados antes de este control)</span>",sinDesg);
+  tabla.className="grid";
+  tabla.innerHTML=`<thead><tr><th class="fz fz1">Concepto</th>${hdr}<th class="fzr">Total ${cl}</th></tr></thead><tbody>${rows}</tbody>`;
+  const dif=meses.filter(m=>Math.abs(recTot(m)-(recDet[m]||0))>=1);
+  if(foot) foot.innerHTML="Importes en "+cl+". «Directo» = total invertido menos lo reclasificado. La mano de obra propia (comprobantes «MO 4H») se descuenta de N) SUELDOS en el EERR y se carga al proyecto."
+    +(dif.length?` <span class="over">⚠ Lo reclasificado por origen no coincide con el detalle por proyecto en: ${dif.map(mesLabel).join(", ")}.</span>`:"");
 }
 /* Control de cuadre (a pedido de Micaela, 2026-12): para los proyectos que van a Inversion desde Ventas/CMV, lo que
    muestra Proyectos\u00B7CMV (renglones del proyecto en la linea A) tiene que ser IGUAL a lo reclasificado. Los dos
@@ -4045,37 +4212,13 @@ function renderInversionDetalleTabla(){
   const base=INVERSION_DETALLE.length?(sinAsignar?`<span class="over">⚠ ${sinAsignar} transacción(es) sin concepto asignado.</span>`:"Todas las transacciones tienen concepto asignado."):"";
   document.getElementById("invDetalleFoot").innerHTML=base+(hayFiltro?` Mostrando <b>${visibles.length}</b> de ${INVERSION_DETALLE.length} (filtrado).`:"");
 }
-function renderInversionResumenTabla(){
-  const ci=invCurIdx();
-  const enRango=INVERSION_DETALLE.filter(d=>invEnRango(d.mes));
-  const meses=[...new Set(enRango.map(d=>d.mes))].sort();
-  const porConcepto={};
-  enRango.forEach(d=>{
-    const c=conceptoDe(d.clave)||"(sin asignar)";
-    if(!porConcepto[c]) porConcepto[c]={};
-    porConcepto[c][d.mes]=(porConcepto[c][d.mes]||0)+(d[INV_CUR_KEY[ci]]||0);
-  });
-  const conceptos=conceptosOrdenados(Object.keys(porConcepto));
-  const monthHdr=meses.map(m=>`<th class="mescol">${mesLabel(m)}</th>`).join("");
-  const movibles=conceptos.filter(c=>c!==INV_SIN_ASIGNAR);
-  const rows=conceptos.map(c=>{
-    const cells=meses.map(m=>{ const v=porConcepto[c][m]||0; return `<td class="mescol${signoCls(v)}" style="text-align:right">${v?invFmt(v,ci):"\u2013"}</td>`; }).join("");
-    const total=meses.reduce((s,m)=>s+(porConcepto[c][m]||0),0);
-    const k=movibles.indexOf(c);
-    const mv=k<0?"":`<button class="inv-mv" title="Subir" data-c="${esc(c)}" data-d="-1" onclick="moverConceptoInversion(this.dataset.c,-1)"${k===0?" disabled":""}>\u25B2</button><button class="inv-mv" title="Bajar" data-c="${esc(c)}" data-d="1" onclick="moverConceptoInversion(this.dataset.c,1)"${k===movibles.length-1?" disabled":""}>\u25BC</button>`;
-    return `<tr><td class="fz fz1">${mv} ${esc(c)}</td>${cells}<td class="fzr${signoCls(total)}" style="text-align:right"><b>${invFmt(total,ci)}</b></td></tr>`;
-  }).join("");
-  const tabla=document.getElementById("invResumenTabla"); if(!tabla) return;
-  tabla.className="grid";
-  tabla.innerHTML=conceptos.length?`<thead><tr><th class="fz fz1">Concepto</th>${monthHdr}<th class="fzr">Total ${INV_CUR_LBL[ci]}</th></tr></thead><tbody>${rows}</tbody>`:"";
-}
 function renderInversiones(){
   invPoblarRango();
-  renderInversionMensualTabla();
-  renderInversionReclasifTabla();
+  asegurarConceptosProyectosReclasif();
+  renderInversionConceptoTabla();
+  renderInversionConcilTabla();
   renderInversionCuadreTabla();
   renderInversionDetalleTabla();
-  renderInversionResumenTabla();
 }
 window.renderInversiones=renderInversiones;
 /* Presupuesto\u00B7Estructura: mismas filas "02 - EERR" que el EERR, pero agregadas por cuenta puntual
@@ -7173,6 +7316,7 @@ async function onCargarInformeCrudo(file){
       if(!ok){ msgEl.className="updmsg"; msgEl.textContent="Carga cancelada: no se modificó nada. Si querés conservar esos meses, primero elegí el mes en \"Bloquear hasta:\", ingresá la clave y hacé clic en \"Aplicar\" — después volvé a subir este archivo."; return; }
     }
     mergeEERRIntoData(res);
+    EERR_SIN_GRUPO=resumirSinGrupo(res.ignorados); // snapshot de ESTA carga (meses no bloqueados)
     aplicarAjusteInversionReclasif(mergeAjusteInversion(calcularAjusteInversionReclasif(rows)));
     mergeInversionDetalleIntoData(parseInversionDetalle(rows));
     const resCuentas=parseRawLedgerCuentas(rows);
@@ -7220,7 +7364,11 @@ async function onCargarInformeCrudo(file){
       m2+=` ⚠ ${corr.length} asiento(s) con cotización fuera de rango (menos de la mitad o más del doble del USD Billete del día): para el USD Billete se usó la cotización de la tabla. Corregilos en Tango: `+corr.map(c=>`Nº ${c.comprobante} (${c.origen}, ${c.fecha}: vino ${fmtC(c.cotiz)}, tabla ${fmtC(c.ref)})`).join("; ")+".";
       console.log("Asientos con cotizacion corregida:",corr);
     }
-    if(nIgnor) m2+=` ${nIgnor} filas con grupo no reconocido, ignoradas: ${Object.keys(res.gruposIgnorados).join(", ")}.`;
+    if(nIgnor){
+      m2+=` ${nIgnor} filas con grupo no reconocido, ignoradas: ${Object.keys(res.gruposIgnorados).join(", ")}.`;
+      const netoIgn=Object.values(EERR_SIN_GRUPO.porGrupo).reduce((s,g)=>s+g.v[0],0);
+      if(Math.abs(netoIgn)>=1) m2+=` ⚠ Esas filas suman $ ${fmt(netoIgn)} (pesos, meses no bloqueados) que NO están en el Resultado neto: ver el aviso arriba de los KPI.`;
+    }
     m2+=" Presupuesto·Estructura actualizado: "+nCuentas+" cuentas.";
     if(resCuentas.sinAsociar&&resCuentas.sinAsociar.length) m2+=` ⚠ ${resCuentas.sinAsociar.length} cuenta(s) con auxiliar de bien sin asociar a ninguna Apertura (y con importes en Estructura/Inversión, que no se ven): ${resCuentas.sinAsociar.map(x=>x.cuenta+" ["+x.aux.slice(0,2)+"]").join(", ")}.`;
     if(CUENTAS_NUEVAS_PTO.length) m2+=` ➕ ${CUENTAS_NUEVAS_PTO.length} cuenta(s) nueva(s) agregada(s) a Presupuesto·Estructura, sin responsable y con Pto 0: ${CUENTAS_NUEVAS_PTO.join(", ")}.`;
