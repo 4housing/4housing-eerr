@@ -215,6 +215,10 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
 #tabla th .col-resizer{position:absolute;top:0;right:0;width:8px;height:100%;cursor:col-resize;z-index:8;}
 #tabla th .col-resizer:hover,#tabla th .col-resizer.active{background:rgba(95,122,78,.25);}
 #tabla thead th:first-child{z-index:6;}
+/* Encabezado fijo y primera columna fija en tablas planas (no son table.grid) que viven en .eerr-wrap (estandar de tablas, CLAUDE.md) */
+#pyTabla thead th,#pcTabla thead th,#cosTabla thead th,#mdOcTabla thead th{position:sticky;top:0;z-index:5;background:#EDEBE1;box-shadow:inset 0 -1px 0 var(--line);}
+#pyTabla thead th:first-child,#pcTabla thead th:first-child,#cosTabla thead th:first-child,#mdOcTabla thead th:first-child{z-index:6;}
+#pyTabla tbody td:first-child,#pcTabla tbody td:first-child,#cosTabla tbody td:first-child,#mdOcTabla tbody td:first-child{z-index:2;}
 .eerr-wrap{max-height:72vh;}
 @media print{.eerr-wrap{max-height:none;}}
 .lock{display:flex;align-items:center;gap:8px;margin-right:auto;font-size:12.5px;color:var(--muted);}
@@ -429,6 +433,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
     <div class="ctl"><label for="pyMinDif">Diferencia mínima ($)</label><input id="pyMinDif" class="txt" style="width:90px" placeholder="0" value="0"></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" id="pyBtn1pct">Solo diferencia &gt; 1%</button></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn" id="pyCsv">Descargar Excel</button></div>
+    <div class="ctl"><label>&nbsp;</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('pyTabla')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('pyTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn" id="pyTablaQF" style="display:none" onclick="tpFiltroLimpiar('pyTabla')">Quitar filtro</button></div></div>
     <div class="ctl"><label>&nbsp;</label><button class="btn updbtn" id="pyExportDif" style="background:#3d5a80">Informe de diferencias (Excel)</button></div>
   </div>
   <div class="updbar">
@@ -443,9 +448,10 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
       <div class="ctl"><label for="pcMes">Mes</label><select id="pcMes"></select></div>
       <div class="ctl"><label for="pcFiltro">Mostrar</label><select id="pcFiltro"><option value="todos">Todos</option><option value="pend">Solo pendientes de revisar</option><option value="rev">Solo revisados</option></select></div>
       <div class="ctl"><label>&nbsp;</label><button class="btn" id="pcXlsx">Descargar Excel</button></div>
+      <div class="ctl"><label>&nbsp;</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('pcTabla')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('pcTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn" id="pcTablaQF" style="display:none" onclick="tpFiltroLimpiar('pcTabla')">Quitar filtro</button></div></div>
       <span id="pcResumen" class="updmsg"></span>
     </div>
-    <div class="table-wrap"><table id="pcTabla"></table></div>
+    <div class="table-wrap eerr-wrap"><table id="pcTabla"></table></div>
     <div class="cc-note" id="pcNota"></div>
   </div>
   <div class="kpis" id="pyKpis"></div>
@@ -6591,7 +6597,8 @@ function renderModulosEst(fl){
   tb+=`<tr class="result"><td class="fz1">TOTAL</td><td class="fzr">${totU}</td>${totOc.map(v=>`<td class="fzr">${v||"–"}</td>`).join("")}<td class="fzr">${totU?Math.round((totOc[ultimo]||0)/totU*100)+"%":"–"}</td></tr>`;
   const resT=grupos.map((g,gi)=>ingG[gi].reduce((a,b)=>a+b,0)-gasG[gi].reduce((a,b)=>a+b,0));
   box.innerHTML=`<div class="cc-h" style="font-size:14px">Ocupación: módulos con pedido de alquiler por mes</div>
-    <div class="table-wrap"><table id="mdOcTabla"><thead><tr><th class="fz1">${dim==="tipo"?"Tipología":dim==="uso"?"Uso":"Tamaño / tipo"}</th><th>Unidades hoy</th>${fl.meses.map(m=>`<th>${mesLabel(m)}</th>`).join("")}<th>% ocupación ${esc(mesLabel(fl.meses[ultimo]||""))}</th></tr></thead><tbody>${tb}</tbody></table></div>
+    <div class="bar" style="justify-content:flex-start;gap:8px;margin:4px 0 6px"><button class="btn" onclick="autoFitTable('mdOcTabla')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('mdOcTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn" id="mdOcTablaQF" style="display:none" onclick="tpFiltroLimpiar('mdOcTabla')">Quitar filtro</button></div>
+    <div class="table-wrap eerr-wrap"><table id="mdOcTabla"><thead><tr><th class="fz1">${tpTh("mdOcTabla",dim==="tipo"?"Tipología":dim==="uso"?"Uso":"Tamaño / tipo")}</th><th>Unidades hoy</th>${fl.meses.map(m=>`<th>${mesLabel(m)}</th>`).join("")}<th>% ocupación ${esc(mesLabel(fl.meses[ultimo]||""))}</th></tr></thead><tbody>${tb}</tbody></table></div>
     <div class="note" style="font-size:11px">Unidades hoy = Series Activas sin vendidos ni perdidos (es una foto de hoy: el % de meses anteriores no se puede calcular exacto).</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:12px">
       <div class="cmvctrl"><div class="cc-h">Ingresos por ${dim==="tipo"?"tipología":dim==="uso"?"uso":"tamaño / tipo"} (${s})</div><canvas id="mdCh1" height="220"></canvas></div>
@@ -6600,6 +6607,7 @@ function renderModulosEst(fl){
       <div class="cmvctrl"><div class="cc-h">Módulos alquilados por mes</div><canvas id="mdCh4" height="220"></canvas></div>
     </div>
     <div class="foot">Mismos filtros de arriba (categorías, región, período, moneda). Ingresos y gastos según las categorías elegidas.</div>`;
+  try{ TP_FUENTE.mdOcTabla={rerender:()=>tpFiltrarFilas("mdOcTabla"),fijas:["result"]}; tpMejorar("mdOcTabla"); }catch(e){ console.warn("mdOcTabla estandar:",e); } // estandar de tablas (CLAUDE.md)
   MOD_CHARTS.forEach(c=>{ try{c.destroy();}catch(_){ } }); MOD_CHARTS=[];
   if(typeof Chart==="undefined") return;
   const pal=["#3E5641","#C17C59","#5B7FA3","#B5963F","#8A6BA8","#5C9E8F","#B5563F","#7A7A7A","#9BC0A4","#D7A293","#A3B8D0","#C9B37A"];
@@ -7073,7 +7081,7 @@ function renderCosteos(){
     if(c.proyInfra.some(v=>Math.abs(v)>0.5)) rows+=filaR(`Infraestructura s/ proyección (${c.mn.infraPct}%)`,c.proyInfra,c.proyTot);
     rows+=filaR("Total proyección",c.proyTot,null,"subtotal")+filaR("Resultado proyectado al cierre",c.resultadoProy,null,"result")+filaM("Margen proyectado s/ ingresos",margen(c.resultadoProy));
   }
-  const tabla=`<div class="table-wrap"><table id="cosTabla"><thead><tr><th>Concepto</th><th>ARS</th><th>%</th><th>USD Oficial</th><th>TC impl.</th><th>USD Blue</th><th>TC impl.</th><th>AXI</th><th>%</th><th>AXI vs ARS</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const tabla=`<div class="bar" style="justify-content:flex-start;gap:8px;margin:4px 0 6px"><button class="btn" onclick="autoFitTable('cosTabla')">Ajustar columnas</button><button class="btn" onclick="tpRestaurar('cosTabla')" title="Vuelve al ancho original de las columnas">Restaurar columnas</button><button class="btn" id="cosTablaQF" style="display:none" onclick="tpFiltroLimpiar('cosTabla')">Quitar filtro</button></div><div class="table-wrap eerr-wrap"><table id="cosTabla"><thead><tr><th>${tpTh("cosTabla","Concepto")}</th><th>ARS</th><th>%</th><th>USD Oficial</th><th>TC impl.</th><th>USD Blue</th><th>TC impl.</th><th>AXI</th><th>%</th><th>AXI vs ARS</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   // Controles (contra Tango, sin ajustes manuales)
   const difE=c.contable[0]-c.eerrG, difEI=c.facturado[0]-c.eerrI, ok=v=>Math.abs(v)<1;
   const comp=c.ocT-c.pfArs, difOC=comp-c.comprasArs, pctOC=c.ocT?difOC/c.ocT:0;
@@ -7119,6 +7127,7 @@ function renderCosteos(){
     <div class="table-wrap">${provRows?`<table><thead><tr><th>Proveedor</th><th>Compras (Tango)</th><th>OC Emitidas</th><th>Pend. Facturar</th><th>Diferencia</th><th>%</th><th>Comentario</th></tr></thead><tbody>${provRows}</tbody></table>`:'<div class="note">Sin diferencias por proveedor.</div>'}</div></div>`;
   box.innerHTML=`<div class="cc-h" style="font-size:14px">Resumen ${esc(cod)} · resultado real (acumulado del proyecto)</div>${tabla}${ctrl}${manual}${prov}
     <div class="foot">Fuente: crudo de Tango (filas 03 del proyecto, todos los meses cargados), OC Emitidas / Pend. de Facturar (Control Proyectos) y la apertura de Ventas/CMV para el control contra el EERR. Ingresos en positivo. TC impl. = ARS / USD. AXI vs ARS = cuánto cambia el importe re-expresado por inflación. Las filas ↳ son ajustes y reclasificaciones manuales.</div>`;
+  try{ TP_FUENTE.cosTabla={rerender:()=>tpFiltrarFilas("cosTabla"),fijas:["section","subtotal","result"]}; tpMejorar("cosTabla"); }catch(e){ console.warn("cosTabla estandar:",e); } // estandar de tablas (CLAUDE.md)
   if(!puede) return;
   const leerNum=s=>parseFloat(String(s).replace(/\./g,"").replace(",","."))||0;
   const leerPct=s=>parseFloat(String(s).replace(",","."))||0;
@@ -7246,7 +7255,8 @@ function renderProyControlar(){
   }).join("");
   const tot=k=>filas.reduce((x,f)=>x+f[k],0);
   if(filas.length) rows+=`<tr class="result"><td class="fz1">TOTAL (${filas.length})</td><td></td>${n(tot("ing"))}${n(tot("gas"))}${n(tot("res"))}<td colspan="7"></td></tr>`;
-  tabla.innerHTML=`<thead><tr><th>Proyecto / centro</th><th>Tipo</th><th>Ingresos del mes</th><th>Gastos (CMV) del mes</th><th>Resultado del mes</th><th>OC − Pend. Fact. (acum.)</th><th>Compras Tango (acum.)</th><th>Diferencia</th><th>% s/ OC</th><th>Revisado</th><th>Comentario</th><th>Revisó</th></tr></thead><tbody>${rows||`<tr><td colspan="12" class="note">Nada para mostrar con este filtro.</td></tr>`}</tbody>`;
+  tabla.innerHTML=`<thead><tr><th>${tpTh("pcTabla","Proyecto / centro")}</th><th>Tipo</th><th>Ingresos del mes</th><th>Gastos (CMV) del mes</th><th>Resultado del mes</th><th>OC − Pend. Fact. (acum.)</th><th>Compras Tango (acum.)</th><th>Diferencia</th><th>% s/ OC</th><th>Revisado</th><th>Comentario</th><th>Revisó</th></tr></thead><tbody>${rows||`<tr><td colspan="12" class="note">Nada para mostrar con este filtro.</td></tr>`}</tbody>`;
+  try{ TP_FUENTE.pcTabla={rerender:()=>tpFiltrarFilas("pcTabla"),fijas:["result"]}; tpMejorar("pcTabla"); }catch(e){ console.warn("pcTabla estandar:",e); } // estandar de tablas (CLAUDE.md)
   document.getElementById("pcResumen").textContent=`${mesLabel(mes)}: ${todas.length} con imputación · ${nRev} revisados · ${todas.length-nRev} pendientes`;
   document.getElementById("pcNota").innerHTML=`Importes en ARS, como están imputados contablemente (ingresos en negativo, como en Tango). El control contra OC es acumulado (no del mes) y solo para PL/IF. Los datos de Ventas/CMV se actualizan cuando se carga el crudo en Estado de Resultados (último mes: ${esc(mesLabel((PROJ_DATA.meses||[]).slice(-1)[0]||""))}).${puede?"":" Para marcar revisados hace falta permiso de Editar en Control Proyectos."}`;
   tabla.querySelectorAll(".pc-ver").forEach(a=>a.addEventListener("click",ev=>{ ev.preventDefault(); const s=document.getElementById("pyProy"); if([...s.options].some(o=>o.value===a.dataset.c)){ s.value=a.dataset.c; renderProyManual(); renderProy(); document.getElementById("pyDetalle").scrollIntoView({behavior:"smooth"}); } }));
@@ -7373,7 +7383,7 @@ function renderProy(){
   const gastosTotal=gastosCrudoTot+pendFcTot+infraTot+iibbTot+ganTot;
   const resultado=ingresosTot+gastosTotal;
 
-  const head=`<thead><tr><th>Concepto</th>${meses.map(m=>`<th>${mesLabel(m)}</th>`).join("")}<th>Total per\u00EDodo</th></tr></thead>`;
+  const head=`<thead><tr><th>${tpTh("pyTabla","Concepto")}</th>${meses.map(m=>`<th>${mesLabel(m)}</th>`).join("")}<th>Total per\u00EDodo</th></tr></thead>`;
   let rows="";
   rows+=fila("Ingresos facturados","","",ingresosSerie,meses,ingresosTot,"subtotal");
   rows+=`<tr class="section"><td colspan="${meses.length+2}"><span class="seclbl">Gastos</span></td></tr>`;
@@ -7385,6 +7395,8 @@ function renderProy(){
   rows+=fila("Subtotal Gastos","","",{},meses,gastosTotal,"subtotal");
   rows+=fila("Resultado","","",{},meses,resultado,"result");
   tabla.innerHTML=head+"<tbody>"+rows+"</tbody>";
+  // Estandar de tablas (CLAUDE.md): encabezado fijo, columnas redimensionables y filtro por concepto (titulos/subtotales/resultado no se ocultan).
+  try{ TP_FUENTE.pyTabla={rerender:()=>tpFiltrarFilas("pyTabla"),fijas:["section","subtotal","result"]}; tpMejorar("pyTabla"); }catch(e){ console.warn("pyTabla estandar:",e); }
 
   document.getElementById("pyKpis").innerHTML=[["Ingresos facturados",ingresosTot],["Gastos totales",gastosTotal],["Resultado",resultado]]
     .map(c=>`<div class="kpi"><div class="k-lbl">${c[0]}</div><div class="k-val" style="color:${c[1]>=0?"var(--cost)":"var(--income)"}">${monedaDe("pyCur").simb} ${fmtM(c[1])}</div><div class="k-sub">en ${monedaDe("pyCur").nombre}</div></div>`).join("");
