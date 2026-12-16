@@ -4770,10 +4770,11 @@ function renderInversionConcilTabla(){
    salen de la misma regla (filasCMVLineaA), asi que una diferencia es una senal real: un comprobante que no se pudo
    partir por importe, o un mes bloqueado que se cargo con una regla anterior. Se compara en PESOS (sin conversion)
    para que una diferencia nunca sea de tipo de cambio. */
-function invCuadreProyecto(ap,d){
+function invCuadreProyecto(ap,d,ci){
+  ci=ci||0; // moneda: 0 pesos, 1 USD oficial, 2 USD billete, 3 AXI (el CMV guarda pesos/USD; AXI = pesos x factor del mes, como valCur)
   const tabPM={}, recPM={};
-  if(ap) Object.values(ap.mov||{}).forEach(mv=>Object.keys(mv).forEach(m=>{ tabPM[m]=(tabPM[m]||0)+((mv[m]||[])[0]||0); }));
-  if(d) Object.keys(d.porMes||{}).forEach(m=>{ recPM[m]=(d.porMes[m]||[])[0]||0; });
+  if(ap) Object.values(ap.mov||{}).forEach(mv=>Object.keys(mv).forEach(m=>{ const a=mv[m]||[]; tabPM[m]=(tabPM[m]||0)+(ci===3?(a[0]||0)*((typeof PROJ_DATA!=="undefined"&&PROJ_DATA.mult&&PROJ_DATA.mult[m])||1):(a[ci]||0)); }));
+  if(d) Object.keys(d.porMes||{}).forEach(m=>{ recPM[m]=(d.porMes[m]||[])[ci]||0; });
   let tab=0, rec=0; const difMes=[];
   [...new Set([...Object.keys(tabPM),...Object.keys(recPM)])].sort().forEach(m=>{
     const t=tabPM[m]||0, r=recPM[m]||0; tab+=t; rec+=r;
@@ -4786,24 +4787,29 @@ function renderInversionCuadreTabla(){
   const foot=document.getElementById("invCuadreFoot");
   const det=(AJUSTE_INVERSION&&AJUSTE_INVERSION.detalle)||{};
   const aps={}; ((typeof PROJ_DATA!=="undefined"&&PROJ_DATA.aperturas)||[]).forEach(a=>{ aps[a.codigo]=a; });
+  const ciSel=invCurIdx(), ci=ciSel===3?0:ciSel, cl=INV_CUR_LBL[ci]; // AXI: el control se hace en pesos (el factor de ajuste del CMV y el de lo reclasificado no se calculan igual)
   let tTab=0,tRec=0,hayDif=false,filas="";
+  // En pesos: cuadra si la diferencia es < 1. En USD/AXI cada mes sale redondeado por separado: cuadra si ningun mes difiere en 1 o mas
+  // (la suma de esos redondeos, de pocas unidades, se muestra aparte como "redondeo").
+  const okDe=x=>ci===0?Math.abs(x.dif)<1:x.difMes.length===0;
+  const difTxt=x=>okDe(x)?(Math.abs(x.dif)>=0.5?`<span class="mut" style="font-weight:400">${invFmt(x.dif,ci)} redondeo</span>`:"\u2013"):invFmt(x.dif,ci);
   [...RECLASIF_INV_VENTA_CMV].sort().forEach(cod=>{
     const ap=aps[cod], d=det[cod]; if(!ap&&!d) return;
-    const x=invCuadreProyecto(ap,d); tTab+=x.tab; tRec+=x.rec;
-    const ok=Math.abs(x.dif)<1; if(!ok) hayDif=true;
-    const meses=x.difMes.map(([m,v])=>esc(mesLabel(m))+": "+invFmt(v,0)).join(" · ");
-    filas+=`<tr class="${ok?"cc-ok":"cc-warn"}"><td class="fz fz1"><b>${esc(invNombreProyecto(cod,d))}</b></td><td style="text-align:right">${invFmt(x.tab,0)}</td><td style="text-align:right">${invFmt(x.rec,0)}</td><td style="text-align:right"><b>${ok?"\u2013":invFmt(x.dif,0)}</b></td><td>${ok?"\u2713 cuadra":meses}</td></tr>`;
+    const x=invCuadreProyecto(ap,d,ci); tTab+=x.tab; tRec+=x.rec;
+    const ok=okDe(x); if(!ok) hayDif=true;
+    const meses=x.difMes.map(([m,v])=>esc(mesLabel(m))+": "+invFmt(v,ci)).join(" · ");
+    filas+=`<tr class="${ok?"cc-ok":"cc-warn"}"><td class="fz fz1"><b>${esc(invNombreProyecto(cod,d))}</b></td><td style="text-align:right">${invFmt(x.tab,ci)}</td><td style="text-align:right">${invFmt(x.rec,ci)}</td><td style="text-align:right"><b>${difTxt(x)}</b></td><td>${ok?"\u2713 cuadra":meses}</td></tr>`;
   });
   if(!filas){ tabla.innerHTML=`<tbody><tr><td class="mut" style="padding:16px">Sin datos para controlar (cargá el informe crudo y Proyectos\u00B7CMV).</td></tr></tbody>`; if(foot) foot.innerHTML=""; return; }
-  const dt=tTab-tRec, okT=Math.abs(dt)<1;
-  filas+=`<tr class="inv-tot"><td class="fz fz1">Total</td><td style="text-align:right">${invFmt(tTab,0)}</td><td style="text-align:right">${invFmt(tRec,0)}</td><td style="text-align:right">${okT?"\u2013":invFmt(dt,0)}</td><td>${okT?"\u2713 cuadra":""}</td></tr>`;
+  const dt=tTab-tRec, okT=!hayDif&&(ci===0?Math.abs(dt)<1:true);
+  filas+=`<tr class="inv-tot"><td class="fz fz1">Total</td><td style="text-align:right">${invFmt(tTab,ci)}</td><td style="text-align:right">${invFmt(tRec,ci)}</td><td style="text-align:right">${okT?(ci!==0&&Math.abs(dt)>=0.5?`<span class="mut" style="font-weight:400">${invFmt(dt,ci)} redondeo</span>`:"\u2013"):invFmt(dt,ci)}</td><td>${okT?"\u2713 cuadra":""}</td></tr>`;
   tabla.className="grid";
-  tabla.innerHTML=`<thead><tr><th class="fz fz1">${tpTh("invCuadreTabla","Proyecto")}</th><th class="fzr">Proyectos · CMV ($)</th><th class="fzr">Reclasificado ($)</th><th class="fzr">Diferencia ($)</th><th>Meses con diferencia (Proyectos · CMV menos reclasificado)</th></tr></thead><tbody>${filas}</tbody>`;
+  tabla.innerHTML=`<thead><tr><th class="fz fz1">${tpTh("invCuadreTabla","Proyecto")}</th><th class="fzr">Proyectos · CMV (${esc(cl)})</th><th class="fzr">Reclasificado (${esc(cl)})</th><th class="fzr">Diferencia (${esc(cl)})</th><th>Meses con diferencia (Proyectos · CMV menos reclasificado)</th></tr></thead><tbody>${filas}</tbody>`;
   TP_FUENTE.invCuadreTabla={rerender:renderInversionCuadreTabla};
   tpMejorar("invCuadreTabla");
   if(foot) foot.innerHTML=hayDif
-    ?"\u26A0 Hay diferencias. Causas posibles: un comprobante que no se pudo partir por importe (queda en CMV, sin reclasificar) o un mes bloqueado que se cargó con una regla anterior (desbloquearlo y volver a cargar el crudo lo recalcula). Importes en pesos, sin conversión."
-    :"Todo cuadra: lo reclasificado es igual a lo que muestra Proyectos \u00B7 CMV para estos proyectos. Importes en pesos, sin conversión.";
+    ?"\u26A0 Hay diferencias. Causas posibles: un comprobante que no se pudo partir por importe (queda en CMV, sin reclasificar) o un mes bloqueado que se cargó con una regla anterior (desbloquearlo y volver a cargar el crudo lo recalcula). Importes en "+cl+(ciSel===3?" (en ajustado por inflación el control se hace en pesos)":" (moneda elegida arriba).")
+    :"Todo cuadra: lo reclasificado es igual a lo que muestra Proyectos \u00B7 CMV para estos proyectos (importes en "+cl+(ciSel===3?": en ajustado por inflación el control se hace en pesos":", moneda elegida arriba")+"; ingresos restan del costo).";
 }
 /* Filtros tipo Excel del detalle (mismo popup que Presupuesto / Control de módulos: buscador + tildes). INV_COL_FILTRO[col]
    = valores permitidos; sin entrada = sin filtro. Solo afecta a esta tabla, no al resumen ni a los totales. */
