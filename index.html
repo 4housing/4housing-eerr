@@ -3090,10 +3090,10 @@ function etpCalc(b,cur){
 }
 function etpAgregar(P,C,b,cur){
   const colDe=cod=>{ if(!cod) return C.nEt; const x=C.proy.find(q=>q.cod===cod); let c; if(x) c=x.col; else { const ef=effProj(cod); c=ef.inv?"inv":(etapaEfectiva(cod)||"sin"); } return typeof c==="number"?c:C.nEt; };
-  const A={ing:{},gas:{},est:{},otr:{},meses:{},cols:new Set(),falta:new Set()}, cv=(v,m)=>etpConv(b,cur,v,m,A.falta);
+  const A={ing:{},gas:{},est:{},otr:{},meses:{},mesesL:{},cols:new Set(),falta:new Set()}, cv=(v,m)=>etpConv(b,cur,v,m,A.falta);
   P.lineas.forEach(r=>{ if(!r.v) return; const c=colDe(r.l.cod), d=r.v>0?A.ing:A.gas, v=cv(r.v,r.l.mes); d[c]=(d[c]||0)+v; A.cols.add(c); });
   etpGrupos().forEach(g=>{ const dst=SERVICIOS.has(g)?A.otr:A.est; dst[g]={}; P.meses.forEach(m=>{ const v=cv(P.est[g].cel[m].v,m); if(!v) return; const c=Math.min(etapaDeMes(m),C.nEt); dst[g][c]=(dst[g][c]||0)+v; A.cols.add(c); }); });
-  P.meses.forEach(m=>{ const c=Math.min(etapaDeMes(m),C.nEt); A.cols.add(c); if(m!==P.abierto) A.meses[c]=(A.meses[c]||0)+1; });
+  P.meses.forEach(m=>{ const c=Math.min(etapaDeMes(m),C.nEt); A.cols.add(c); if(m!==P.abierto){ A.meses[c]=(A.meses[c]||0)+1; (A.mesesL[c]=A.mesesL[c]||[]).push(m); } });
   return A;
 }
 function etpFechaTxt(g){ if(!g||!g.fecha) return ""; const d=new Date(g.fecha); return d.toLocaleDateString("es-AR")+" "+d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"}); }
@@ -3265,7 +3265,7 @@ function renderEtapas(){
   rows+=sec("Otros resultados (mes calendario)")+grOtr.map(g=>filaE(esc(g),R.otr[g],"",A&&A.otr[g])).join("")+filaE("Otros resultados",sOtr,"subtotal",pOtr);
   rows+=filaE("Resultado neto (sin inversiones)",neto,"result",pNeto);
   const nMes=c=>mesesDe(c).length;
-  rows+=`<tr class="subtotal"><td class="fz fz1">Meses calendario de la etapa</td>${cols.map(c=>`<td style="text-align:right">${typeof c==="number"?nMes(c)+(per(c)?` <span class="mut" style="font-weight:400">(${per(c)})</span>`:""):"\u2013"}</td>`).join("")}<td style="text-align:right">${cols.filter(c=>typeof c==="number").reduce((t,c)=>t+nMes(c),0)}</td>${pcols.map(e=>`<td style="text-align:right">${(A.meses[e]||0)}</td><td style="text-align:right">${nMes(e)+(A.meses[e]||0)}</td>`).join("")}</tr>`;
+  rows+=`<tr class="subtotal"><td class="fz fz1">Meses calendario de la etapa</td>${cols.map(c=>`<td style="text-align:right">${typeof c==="number"?nMes(c)+(per(c)?` <span class="mut" style="font-weight:400">(${per(c)})</span>`:""):"\u2013"}</td>`).join("")}<td style="text-align:right">${cols.filter(c=>typeof c==="number").reduce((t,c)=>t+nMes(c),0)}</td>${pcols.map(e=>{ const L=A.mesesL[e]||[], rg=(a,b)=>a===b?mesLabel(a):mesLabel(a)+" a "+mesLabel(b), lr=mesesDe(e), lbl=x=>x?` <span class="mut" style="font-weight:400">(${x})</span>`:""; return `<td style="text-align:right">${L.length}${lbl(L.length?rg(L[0],L[L.length-1]):"")}</td><td style="text-align:right">${nMes(e)+L.length}${lbl(L.length&&lr.length?rg(lr[0],L[L.length-1]):per(e))}</td>`; }).join("")}</tr>`;
   rows+=`<tr class="subtotal"><td class="fz fz1">Resultado neto por mes calendario</td>${cols.map(c=>{const n=typeof c==="number"?nMes(c):0; return n?cel(neto[c]/n):`<td style="text-align:right">\u2013</td>`;}).join("")}<td></td>${pcols.map(e=>{const n=nMes(e)+(A.meses[e]||0); return `<td></td>`+(n?cel(((neto[e]||0)+((pNeto&&pNeto[e])||0))/n):`<td></td>`);}).join("")}</tr>`;
   t1.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idR,"Concepto")} <span style="font-weight:400;opacity:.65">(en ${MONEDA_NOMBRE[cur]})</span></th>${cols.map(c=>`<th>${nm(c)}</th>`).join("")}<th>Total</th>${pcols.map(e=>`<th>Etapa ${e} \u00b7 proyectado</th><th>Etapa ${e} \u00b7 con proyección</th>`).join("")}</tr></thead><tbody>${rows}</tbody>`;
   TP_FUENTE[idR]={rerender:()=>tpFiltrarFilas(idR),fijas:["section","subtotal","result"]}; tpMejorar(idR);
