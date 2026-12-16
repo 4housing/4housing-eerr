@@ -3041,8 +3041,8 @@ function etpTcHoy(){
     if(v>0) r[k]={v:+v,f}; else if(LIVE_TC&&LIVE_TC[k]>0) r[k]={v:+LIVE_TC[k],f:LIVE_TC.fecha||"en vivo"}; else r[k]={v:null,f:""}; });
   return r;
 }
-/* "2.000" o "1.450" = miles (como se muestran los importes); "1450,5" = decimal */
-const parseTc=x=>{ const q=String(x).trim(); return /^\d{1,3}(\.\d{3})+$/.test(q)?+q.replace(/\./g,""):parseNum(q); };
+/* "2.000" o "1.450" = miles (como se muestran los importes y los tipos de cambio); "1450,5" = decimal. Se usa tambien en importes de la proyeccion */
+const parseTc=x=>{ const q=String(x).trim(); return /^-?\d{1,3}(\.\d{3})+$/.test(q)?+q.replace(/\./g,""):parseNum(q); };
 function etpTc(b,k,m){ const o=b.tc&&b.tc[k]&&b.tc[k][m]; if(o>0) return +o; const s=(b.tcSug||etpTcHoy())[k]; return (s&&s.v>0)?+s.v:null; }
 function etpConv(b,Y,v,m,falta){ // v en la moneda de la proyeccion -> moneda Y de la vista (3=AXI: pesos sin ajustar)
   const X=etpMon(b), y=(Y===1||Y===2)?Y:0; if(!v||X===y) return v;
@@ -3168,10 +3168,10 @@ function etpCambio(ev){
   else if(k==="cfg:cierra") b.cierraUltimo=t.checked;
   else if(k==="cfg:nota") b.nota=t.value;
   else if(pt[0]==="l"){ const l=b.lineas[+pt[1]]; if(!l) return;
-    if(pt[2]==="mes") l.mes=ymDeMMAAAA(t.value); else if(pt[2]==="imp") l.imp=Math.abs(parseNum(t.value)); else if(pt[2]==="nota") l.nota=t.value; }
-  else if(pt[0]==="e"){ const g=pt[1], m=pt[2], e=est(g); e.ov=e.ov||{}; if(String(t.value).trim()==="") delete e.ov[m]; else e.ov[m]=parseNum(t.value); }
+    if(pt[2]==="mes") l.mes=ymDeMMAAAA(t.value); else if(pt[2]==="imp") l.imp=Math.abs(parseTc(t.value)); else if(pt[2]==="nota") l.nota=t.value; }
+  else if(pt[0]==="e"){ const g=pt[1], m=pt[2], e=est(g); e.ov=e.ov||{}; if(String(t.value).trim()==="") delete e.ov[m]; else e.ov[m]=parseTc(t.value); }
   else if(pt[0]==="n"){ est(pt[1]).n=Math.max(1,Math.round(parseNum(t.value))||3); }
-  else if(pt[0]==="fijo"){ est(pt[1]).fijo=parseNum(t.value); }
+  else if(pt[0]==="fijo"){ est(pt[1]).fijo=parseTc(t.value); }
   else if(pt[0]==="en"){ est(pt[1]).nota=t.value; }
   else if(pt[0]==="tc"){ b.tc=b.tc||{ofic:{},bill:{}}; const d=(b.tc[pt[1]]=b.tc[pt[1]]||{}), v=parseTc(t.value); if(String(t.value).trim()===""||!(v>0)) delete d[pt[2]]; else d[pt[2]]=v; }
   else return;
@@ -3188,7 +3188,11 @@ function etpClick(ev){
     else if(act[0]==="quitar") b.lineas.splice(+act[1],1);
     else if(act[0]==="tcact"){ b.tcSug=etpTcHoy(); }
     else if(act[0]==="tipo"){ const l=b.lineas[+act[1]]; if(l) l.tipo=l.tipo==="I"?"G":"I"; }
-    else if(act[0]==="met"){ const g=bt.dataset.act.split(":").slice(1,-1).join(":"), k=act[act.length-1]; (b.est[g]=b.est[g]||{}).metodo=k; }
+    else if(act[0]==="met"){ const g=bt.dataset.act.split(":").slice(1,-1).join(":"), k=act[act.length-1], e=(b.est[g]=b.est[g]||{});
+      // Los numeros escritos a mano (en negrita) mandan sobre cualquier metodo: al cambiar de metodo se ofrece borrarlos
+      const nOv=Object.keys(e.ov||{}).length;
+      if(e.metodo!==k&&nOv&&confirm(g+" tiene "+nOv+" valor"+(nOv>1?"es":"")+" escrito"+(nOv>1?"s":"")+" a mano (en negrita), que mandan sobre el método.\n\nAceptar = borrarlos para que se use el método elegido.\nCancelar = dejarlos como están.")) e.ov={};
+      e.metodo=k; }
     else return;
     ETP_DIRTY=true; ETP_MSG={t:"",c:""}; renderEtapas();
   }
