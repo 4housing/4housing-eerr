@@ -562,15 +562,15 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   <h3>Inversiones por concepto</h3>
   <div class="controls"><div class="ctl"><label>Orden</label><span><button class="btn on" id="invBtnOrig" onclick="invSetModoOrden('original')">Orden original</button> <button class="btn" id="invBtnMonto" onclick="invSetModoOrden('monto')">Por monto</button></span></div>
     <div class="ctl"><label>&nbsp;</label><span class="mut" style="font-size:11.5px"><span id="invOrdenMsg"></span> También podés subir/bajar cada fila con ▲▼ (queda como orden manual y se guarda).</span></div></div>
-  <div class="controls" style="margin:0 0 6px"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invConceptoTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invConceptoTabla')">Restaurar columnas</button> <button class="btn" id="invConceptoTablaQF" style="display:none" onclick="tpFiltroLimpiar('invConceptoTabla')">Quitar filtro</button></div></div>
+  <div class="controls" style="margin:0 0 6px"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invConceptoTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invConceptoTabla')">Restaurar columnas</button> <button class="btn" onclick="exportTablaInv('invConceptoTabla','inversiones_por_concepto')">Descargar Excel</button> <button class="btn" id="invConceptoTablaQF" style="display:none" onclick="tpFiltroLimpiar('invConceptoTabla')">Quitar filtro</button></div></div>
   <div class="table-wrap eerr-wrap"><table id="invConceptoTabla"></table></div>
   <div class="foot" id="invConceptoFoot"></div>
   <h3 style="margin-top:24px">Conciliación: cuánto fue directo y cuánto se reclasificó</h3>
-  <div class="controls" style="margin:0 0 6px"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invConcilTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invConcilTabla')">Restaurar columnas</button> <button class="btn" id="invConcilTablaQF" style="display:none" onclick="tpFiltroLimpiar('invConcilTabla')">Quitar filtro</button></div></div>
+  <div class="controls" style="margin:0 0 6px"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invConcilTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invConcilTabla')">Restaurar columnas</button> <button class="btn" onclick="exportTablaInv('invConcilTabla','inversiones_conciliacion')">Descargar Excel</button> <button class="btn" id="invConcilTablaQF" style="display:none" onclick="tpFiltroLimpiar('invConcilTabla')">Quitar filtro</button></div></div>
   <div class="table-wrap eerr-wrap"><table id="invConcilTabla"></table></div>
   <div class="foot" id="invConcilFoot"></div>
   <h3 style="margin-top:24px">Control de cuadre: Proyectos · CMV contra lo reclasificado</h3>
-  <div class="controls" style="margin:0 0 6px"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invCuadreTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invCuadreTabla')">Restaurar columnas</button> <button class="btn" id="invCuadreTablaQF" style="display:none" onclick="tpFiltroLimpiar('invCuadreTabla')">Quitar filtro</button></div></div>
+  <div class="controls" style="margin:0 0 6px"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invCuadreTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invCuadreTabla')">Restaurar columnas</button> <button class="btn" onclick="exportTablaInv('invCuadreTabla','inversiones_control_cuadre')">Descargar Excel</button> <button class="btn" id="invCuadreTablaQF" style="display:none" onclick="tpFiltroLimpiar('invCuadreTabla')">Quitar filtro</button></div></div>
   <div class="table-wrap eerr-wrap"><table id="invCuadreTabla"></table></div>
   <div class="foot" id="invCuadreFoot"></div>
   <h3 style="margin-top:24px">Inversiones (M) INVERSIONES) — detalle renglón por renglón</h3>
@@ -584,7 +584,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   </div>
   <span id="invImportMsg" class="updmsg">Importa el diccionario de conceptos ("Listas") y la asignación histórica ("Datos tango", columna INVERSION) desde tu Excel de inversiones. Solo agrega lo que falta, nunca pisa un concepto ya asignado acá.</span>
   <datalist id="invConceptosList"></datalist>
-  <div class="controls" style="margin:6px 0"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invDetalleTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invDetalleTabla')">Restaurar columnas</button></div></div>
+  <div class="controls" style="margin:6px 0"><div class="ctl" style="flex-direction:row;gap:8px;flex-wrap:wrap"><button class="btn" onclick="autoFitTable('invDetalleTabla')">Ajustar columnas</button> <button class="btn" onclick="tpRestaurar('invDetalleTabla')">Restaurar columnas</button> <button class="btn" onclick="exportTablaInv('invDetalleTabla','inversiones_detalle')">Descargar Excel</button></div></div>
   <div class="table-wrap eerr-wrap" style="margin-top:6px"><table id="invDetalleTabla"></table></div>
   <div class="foot" id="invDetalleFoot"></div>
 </div>
@@ -2877,6 +2877,23 @@ function valCur(arr,cur,ym){if(!arr)return 0;let v;if(cur===0)v=arr[0];else if(c
 function convAnt(ars,cur){if(cur===0)return ars;if(cur===1)return CONV.oficial?ars/CONV.oficial:0;if(cur===2)return CONV.blue?ars/CONV.blue:0;return ars*CONV.axi_mult;}
 function setLockCMV(s){editableCMV=s;const st=document.getElementById("cmvLockState"),b=document.getElementById("cmvLockBtn"),inp=null;if(st)st.textContent=editableCMV?"Edici\u00f3n habilitada":"Edici\u00f3n bloqueada";if(b){b.textContent=editableCMV?"Bloquear":"Habilitar edici\u00f3n";b.classList.toggle("open",editableCMV);}renderCMV();}
 function onLockCMV(){if(editableCMV){setLockCMV(false);return;}if(!puedeEditar("cmv"))return;setLockCMV(true);}
+/* Exporta una tabla de Inversiones a Excel: sin las flechas de orden y con los importes como numeros (sin "US$"/"$" ni puntos de miles, "–" vacio),
+   para poder sumar en Excel. Respeta las filas ocultas por filtro. Reusa exportTablaGen sobre una copia de la tabla. */
+function exportTablaInv(tid,fname){
+  const t=document.getElementById(tid); if(!t) return;
+  const c=t.cloneNode(true); c.id="invExpTmp"; c.style.display="none";
+  c.querySelectorAll(".inv-mv").forEach(b=>b.remove());
+  const sinSimb=/^(-)?\s*(?:US\$|AR\$|\$)\s*([\d.]+)$/;
+  c.querySelectorAll("td,th").forEach(td=>{
+    if(td.querySelector("input,select,textarea")) return;
+    const x=td.textContent.replace(/\s+/g," ").trim();
+    if(x==="\u2013"){ td.textContent=""; return; }
+    const m=x.match(sinSimb); if(m) td.textContent=(m[1]||"")+m[2].replace(/\./g,"");
+  });
+  document.body.appendChild(c);
+  try{ exportTablaGen("invExpTmp",fname); } finally { c.remove(); }
+}
+window.exportTablaInv=exportTablaInv;
 function exportTablaGen(tid,fname){const t=document.getElementById(tid),rows=[];t.querySelectorAll("tr").forEach(tr=>{const head=tr.parentNode.tagName==="THEAD";let tds="";if(tr.dataset.tpOculta) return;[...tr.children].forEach(td=>{const s=td.querySelector("select"),inp=td.querySelector("input");let v;if(s)v=s.value;else if(inp)v=inp.type==="checkbox"?(inp.checked?"S\u00ed":""):inp.value;else v=td.innerText.replace(/\s*\u25BE\s*/g," ").replace(/\s+/g," ").trim();let st="border:.5px solid #d8cba6;padding:4px 7px;";if(head)st+="background:#EDEBE1;font-weight:bold;text-align:center;";else st+=td.classList.contains("fzc")?"text-align:left;":"text-align:right;";const tag=head?"th":"td";tds+=`<${tag} style="${st}">${v}</${tag}>`;});rows.push(`<tr>${tds}</tr>`);});const html='<html><head><meta charset="utf-8"></head><body><table style="border-collapse:collapse;font-family:Calibri,Arial;font-size:11px">'+rows.join("")+'</table></body></html>';const blob=new Blob(['\uFEFF'+html],{type:"application/vnd.ms-excel"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fname+".xls";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(a.href);}
 function renderCMV(){
   renderCMVAvisos();
