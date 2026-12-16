@@ -601,7 +601,7 @@ table.grid th .col-resizer:hover,table.grid th .col-resizer.active{background:rg
   <div class="controls">
     <div class="ctl"><label>Moneda</label><select id="etCur"><option value="0">Pesos (ARS)</option><option value="1">USD Oficial</option><option value="2">USD Billete</option><option value="3">Ajustado x inflación (AXI)</option></select></div>
   </div>
-  <div class="cmvctrl" style="margin:0 0 8px"><div class="cc-note" style="margin:0">Resultado real por etapa. Cada <b>proyecto</b> entra completo (todos sus meses) en la etapa que tiene asignada en la solapa Proyectos · CMV (columna Etapa). <b>Estructura</b>, <b>otros resultados</b> y <b>acopio/EPP/consumibles/gas/gasoil</b> van por <b>mes calendario</b>. Lo reclasificado a Inversión no cuenta. Es solo el resultado real: las proyecciones vienen en el próximo paso.</div></div>
+  <div class="cmvctrl" style="margin:0 0 8px"><div class="cc-note" style="margin:0">Resultado real por etapa. Cada <b>proyecto</b> entra completo (todos sus meses) en la etapa que tiene asignada en la solapa Proyectos · CMV (columna Etapa). <b>Estructura</b>, <b>otros resultados</b> y <b>acopio/EPP/consumibles/gas/gasoil/ventas menores</b> van por <b>mes calendario</b>. Lo reclasificado a Inversión no cuenta. Es solo el resultado real: las proyecciones vienen en el próximo paso.</div></div>
   <div id="etAviso"></div>
   <div id="etControl" class="cmvctrl"></div>
   <div class="bar" style="margin:6px 0">
@@ -2845,6 +2845,8 @@ function effProj(cod){const f=CMV_CARGA.periodos[cod]||{},o=PROJ_OV.proj[cod]||{
    fechas Inicio/Cierre del proyecto (la etapa en la que cae la mayoria de sus meses; empate: la mas reciente). La etapa MANUAL
    (campo Etapa de la tabla de CMV, PROJ_OV.proj[cod].etapa) siempre manda sobre la sugerida. */
 let ETAPAS_CORTES=["2025-03"];
+/* Acopio/EPP/consumibles/gas/gasoil (codigo "2)") y VENTAS MENORES / NO APLICA (codigo "1)") no son proyectos: sin fechas ni etapa, van por mes calendario */
+const esSinProy=a=>!!(a&&(a.es_bucket||/^1\)/.test(a.codigo||"")));
 function etapaDeMes(ym){ let e=1; ETAPAS_CORTES.forEach(c=>{ if(ym>c) e++; }); return e; }
 function etapaSugerida(cod){
   const ef=effProj(cod), i=parseMMAAAA(ef.inicio), c=parseMMAAAA(ef.cierre);
@@ -2890,7 +2892,7 @@ function renderCMV(){
   [...buckets,...projs].forEach(ap=>{
     const ep=effProj(ap.codigo);
     if(exclInv&&ep.inv)return;
-    if(filtra&&!ap.es_bucket){const ini=parseMMAAAA(ep.inicio),cie=parseMMAAAA(ep.cierre),lo=(ini===null?-Infinity:ini),hi=(cie===null?Infinity:cie);const lf=(fD!==null?fD:-Infinity),hf=(fH!==null?fH:Infinity);if(!(lo<=hf&&hi>=lf))return;}
+    if(filtra&&!esSinProy(ap)){const ini=parseMMAAAA(ep.inicio),cie=parseMMAAAA(ep.cierre),lo=(ini===null?-Infinity:ini),hi=(cie===null?Infinity:cie);const lf=(fD!==null?fD:-Infinity),hf=(fH!==null?fH:Infinity);if(!(lo<=hf&&hi>=lf))return;}
     ["INGRESOS","GASTOS"].forEach(m=>{if(ap.mov[m])filas.push([ap,m]);});
   });
   const dis=editableCMV?"":" disabled";
@@ -2904,10 +2906,10 @@ function renderCMV(){
     tTot+=totP;tPU+=(ro.usd||0);tPP+=ptoP;tSA+=(ro.saldoAnt||0);tSC+=saldoC;tSum+=sumA;tDif+=dif;
     const chk=`<input type="checkbox" class="cinv" data-cod="${esc(cod)}" data-field="inv"${ep.inv?" checked":""}${dis}>`;
     // acopio/EPP/consumibles/gas/gasoil no son proyectos: no llevan fechas Inicio/Cierre
-    const ini=ap.es_bucket?"":`<input class="cmin txt" data-cod="${esc(cod)}" data-field="inicio" value="${esc(ep.inicio||"")}" placeholder="MM/AAAA"${dis}>`;
-    const cie=ap.es_bucket?"":`<input class="cmin txt" data-cod="${esc(cod)}" data-field="cierre" value="${esc(ep.cierre||"")}" placeholder="MM/AAAA"${dis}>`;
-    const eM=ap.es_bucket?0:etapaManual(cod), eS=ap.es_bucket?0:etapaSugerida(cod);
-    const etp=ap.es_bucket?"":`<input class="cmin txt ${eM?"etapa-man":"etapa-sug"}" data-cod="${esc(cod)}" data-field="etapa" value="${eM||eS||""}" placeholder="\u2013" title="${eM?"Etapa fijada a mano (borr\u00e1 el n\u00famero para volver a la sugerida)":(eS?"Etapa sugerida por las fechas de Inicio/Cierre: escrib\u00ed un n\u00famero para fijarla":"Sin fechas: no hay etapa sugerida")}"${dis}>`;
+    const ini=esSinProy(ap)?"":`<input class="cmin txt" data-cod="${esc(cod)}" data-field="inicio" value="${esc(ep.inicio||"")}" placeholder="MM/AAAA"${dis}>`;
+    const cie=esSinProy(ap)?"":`<input class="cmin txt" data-cod="${esc(cod)}" data-field="cierre" value="${esc(ep.cierre||"")}" placeholder="MM/AAAA"${dis}>`;
+    const eM=esSinProy(ap)?0:etapaManual(cod), eS=esSinProy(ap)?0:etapaSugerida(cod);
+    const etp=esSinProy(ap)?"":`<input class="cmin txt ${eM?"etapa-man":"etapa-sug"}" data-cod="${esc(cod)}" data-field="etapa" value="${eM||eS||""}" placeholder="\u2013" title="${eM?"Etapa fijada a mano (borr\u00e1 el n\u00famero para volver a la sugerida)":(eS?"Etapa sugerida por las fechas de Inicio/Cierre: escrib\u00ed un n\u00famero para fijarla":"Sin fechas: no hay etapa sugerida")}"${dis}>`;
     return `<tr><td class="fzc" title="${esc(ap.desc)}">${ap.desc}</td><td class="fzc2">${mov==="INGRESOS"?"Ingreso":"Gasto"}</td><td class="cinvcol">${chk}</td>`+cells+
       `<td><b>${fmt(totP)}</b></td>`+
       `<td><input class="cmin" data-cod="${esc(cod)}" data-mov="${mov}" data-field="usd" value="${fmt(ro.usd||0)}"${dis}></td>`+
@@ -2931,7 +2933,7 @@ function renderCMV(){
   try{ TP_FUENTE.cmvTabla={rerender:()=>tpFiltrarFilas("cmvTabla"),fijas:[]}; tpMejorar("cmvTabla"); }catch(e){ console.warn("cmv estandar:",e); }
   const histAnt=PROJ_DATA.meses.length&&PROJ_DATA.meses[0]<"2025-04";
   const saldoTxt=histAnt?"Saldo anterior = saldo previo al inicio del hist\u00f3rico cargado ("+mesLabel(PROJ_DATA.meses[0])+"), tomado del bot\u00f3n \u2018Cargar saldo anterior\u2019 para los proyectos que lo necesitan.":("Saldo anterior precargado del archivo al 31/03/2025 (oficial "+fmtTC(CONV.oficial)+" \u00b7 blue "+fmtTC(CONV.blue)+").");
-  const resEt={}; let sinEt=0; aps.filter(x=>!x.es_bucket).forEach(x=>{const e=etapaEfectiva(x.codigo); if(e) resEt[e]=(resEt[e]||0)+1; else sinEt++;});
+  const resEt={}; let sinEt=0; aps.filter(x=>!esSinProy(x)).forEach(x=>{const e=etapaEfectiva(x.codigo); if(e) resEt[e]=(resEt[e]||0)+1; else sinEt++;});
   const etTxt=" Etapas (columna Etapa; en gris = sugerida por las fechas, en negrita = fijada a mano): "+Object.keys(resEt).sort((a,b)=>a-b).map(e=>"etapa "+e+": "+resEt[e]+" proyecto(s)").join(" \u00b7 ")+(sinEt?" \u00b7 sin etapa (sin fechas): "+sinEt:"")+". Corte actual: etapa 1 hasta "+mesLabel(ETAPAS_CORTES[0])+".";
   document.getElementById("cmvFoot").innerHTML="Importes en "+MONEDA_NOMBRE[cur]+". Ingresos en positivo y gastos en negativo (como el EERR). Pto = USD \u00d7 TC (manual). "+saldoTxt+" Sumat acum. = saldo anterior + total del per\u00edodo. Columna I = inversi\u00f3n: tild\u00e1 'Excluir del costo' para sacar esas filas (tambi\u00e9n del total)."+etTxt+" El filtro 'Proy. ejecutados' incluye todo proyecto que se cruce al menos un mes con el rango; los que no tienen fecha cargada siempre aparecen.";
 }
@@ -2987,7 +2989,7 @@ function renderCMVDetalleDescuadre(ccEl,meses,cur,tM){
 function calcularEtapas(cur){
   const A_GR=["A) VENTA","A) CMV VENTA"], aps=PROJ_DATA.aperturas||[], mp=PROJ_DATA.meses||[], me=DATA.meses||[];
   const porCod={};
-  aps.filter(a=>!a.es_bucket).forEach(a=>{
+  aps.filter(a=>!esSinProy(a)).forEach(a=>{
     const ing=mp.reduce((t,m)=>t+valCur((a.mov.INGRESOS||{})[m],cur,m),0), gas=mp.reduce((t,m)=>t+valCur((a.mov.GASTOS||{})[m],cur,m),0);
     porCod[a.codigo]={cod:a.codigo,desc:a.desc||a.codigo,ing,gas,rec:0};
   });
@@ -3008,7 +3010,7 @@ function calcularEtapas(cur){
   const z=()=>{const o={}; cols.forEach(c=>o[c]=0); return o;};
   const R={ing:z(),gas:z(),rec:z(),bk:z(),est:{},otr:{},meses:{}};
   proy.forEach(x=>{ R.ing[x.col]+=x.ing; R.gas[x.col]+=x.gas; R.rec[x.col]+=x.rec; });
-  aps.filter(a=>a.es_bucket).forEach(a=>mp.forEach(m=>{ const e=etapaDeMes(m); const v=valCur((a.mov.GASTOS||{})[m],cur,m)+valCur((a.mov.INGRESOS||{})[m],cur,m); R.bk[Math.min(e,nEt)]+=v; }));
+  aps.filter(esSinProy).forEach(a=>mp.forEach(m=>{ const e=etapaDeMes(m); const v=valCur((a.mov.GASTOS||{})[m],cur,m)+valCur((a.mov.INGRESOS||{})[m],cur,m); R.bk[Math.min(e,nEt)]+=v; }));
   me.forEach(m=>{ const e=Math.min(etapaDeMes(m),nEt); (R.meses[e]=R.meses[e]||[]).push(m); });
   let eerrNeto=0;
   DATA.grupos.forEach(g=>{
@@ -3129,7 +3131,7 @@ function etpPanel(P,b,C){
   box.innerHTML=h;
   // tabla de lineas
   const tl=document.getElementById("etProyLineas"), idL="etProyLineas";
-  const aps=(PROJ_DATA.aperturas||[]).filter(a=>!a.es_bucket);
+  const aps=(PROJ_DATA.aperturas||[]).filter(a=>!esSinProy(a));
   tl.innerHTML=`<thead><tr><th class="fz fz1">${tpTh(idL,"Proyecto")}</th><th>Ingreso / Gasto</th><th>Mes</th><th>Importe</th><th>Nota</th><th>Aviso</th><th></th></tr></thead><tbody>`+
     (P.lineas.length?P.lineas.map((r,i)=>{ const l=r.l, nom=(aps.find(a=>a.codigo===l.cod)||{}).desc||l.cod||"";
       return `<tr><td class="fz fz1"><span style="display:none">${esc(nom||"(sin proyecto)")}</span><input class="cmin" style="width:230px;text-align:left" data-k="l:${i}:cod" value="${esc(nom)}" placeholder="Proyecto (elegí de la lista)" autocomplete="off"${dis}></td>`+
@@ -3204,7 +3206,7 @@ async function etpGuardar(){
 const ETP_SUG={el:null,idx:-1,items:[]};
 function etpSugCerrar(){ const p=document.getElementById("invSugPop"); if(p) p.remove(); ETP_SUG.el=null; ETP_SUG.idx=-1; ETP_SUG.items=[]; }
 function etpSugAbrir(el){
-  const q=(el.value||"").trim().toUpperCase(), aps=(PROJ_DATA.aperturas||[]).filter(a=>!a.es_bucket);
+  const q=(el.value||"").trim().toUpperCase(), aps=(PROJ_DATA.aperturas||[]).filter(a=>!esSinProy(a));
   const todos=[{cod:"",txt:"(sin proyecto)"}].concat(aps.map(a=>({cod:a.codigo,txt:a.desc||a.codigo})).sort((x,y)=>x.txt<y.txt?-1:1));
   const items=q?todos.filter(c=>c.txt.toUpperCase().includes(q)):todos;
   ETP_SUG.el=el; ETP_SUG.items=items; ETP_SUG.idx=-1;
@@ -3254,7 +3256,7 @@ function renderEtapas(){
   const mesesDe=c=>(typeof c==="number"?(R.meses[c]||[]):[]);
   const per=c=>{const l=mesesDe(c); return l.length?mesLabel(l[0])+" a "+mesLabel(l[l.length-1]):"";};
   let rows=sec("Proyectos (por etapa asignada, todos sus meses)")+filaE("Ingresos de proyectos",R.ing,"",A&&A.ing)+filaE("Gastos de proyectos (CMV)",R.gas,"",A&&A.gas)+filaE("Reclasificado a Inversión (sale del costo)",R.rec)+filaE("Resultado de proyectos",resProy,"subtotal",pResP);
-  rows+=sec("Acopio, EPP, consumibles, gas y gasoil (mes calendario)")+filaE("Buckets sin proyecto",R.bk,"subtotal");
+  rows+=sec("Acopio, EPP, consumibles, gas, gasoil y ventas menores (mes calendario)")+filaE("Sin proyecto (acopio, EPP, ventas menores...)",R.bk,"subtotal");
   rows+=sec("Estructura (mes calendario)")+grEst.map(g=>filaE(esc(g),R.est[g],"",A&&A.est[g])).join("")+filaE("Resultado de estructura",sEst,"subtotal",pEst);
   rows+=sec("Otros resultados (mes calendario)")+grOtr.map(g=>filaE(esc(g),R.otr[g],"",A&&A.otr[g])).join("")+filaE("Otros resultados",sOtr,"subtotal",pOtr);
   rows+=filaE("Resultado neto (sin inversiones)",neto,"result",pNeto);
@@ -6632,7 +6634,7 @@ function cmvLeerPeriodosExcel(wb){
   return null;
 }
 function cmvArmarPreviewFechas(items){
-  const aps=(PROJ_DATA.aperturas||[]).filter(a=>!a.es_bucket), porDesc={}, porCod={};
+  const aps=(PROJ_DATA.aperturas||[]).filter(a=>!esSinProy(a)), porDesc={}, porCod={};
   aps.forEach(a=>{ porDesc[cmvNormTxt(a.desc)]=a; porCod[cmvNormTxt(a.codigo)]=a; });
   return items.map(it=>{
     const ap=porDesc[cmvNormTxt(it.nombre)]||porCod[cmvNormTxt(it.nombre)]||porCod[cmvNormTxt(it.nombre.split(/\s+/)[0])];
